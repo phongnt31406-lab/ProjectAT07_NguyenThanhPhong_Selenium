@@ -89,23 +89,58 @@ public class DataProviderFactory {
         return data;
     }
 
+    // ===== Data theo TEST_CASE_NAME: mỗi sheet một DataProvider, logic dùng chung ở getDataByTestCaseName =====
+    // Thêm module mới (Projects, Tasks...) chỉ cần tạo sheet có cột TEST_CASE_NAME và thêm 1 DataProvider như dưới.
+
     @DataProvider(name = "data_login")
     public Object[][] dataLogin(Method method) {
-        String testCaseName = method.getName(); // TestNG tự truyền vào
+        return getDataByTestCaseName("Login", method);
+    }
 
+    @DataProvider(name = "data_customers")
+    public Object[][] dataCustomers(Method method) {
+        return getDataByTestCaseName("Customers", method);
+    }
+
+    @DataProvider(name = "data_projects")
+    public Object[][] dataProjects(Method method) {
+        return getDataByTestCaseName("Projects", method);
+    }
+
+    /**
+     * Tìm trong sheet dòng có cột TEST_CASE_NAME trùng tên method test (TestNG tự truyền Method vào),
+     * trả về TOÀN BỘ cột của dòng đó dạng Hashtable: key = tên cột ở dòng header, value = giá trị ô.
+     * Thêm cột mới vào sheet thì test đọc được luôn, không cần sửa DataProvider.
+     *
+     * @param sheetName Tên sheet trong file EXCEL_PATH_CRM_DATA
+     * @param method    Method test đang chạy, dùng tên của nó để tìm dòng
+     */
+    private Object[][] getDataByTestCaseName(String sheetName, Method method) {
+        String testCaseName = method.getName();
+
+        // Mỗi lần gọi tạo ExcelHelper mới: không dùng chung trạng thái giữa các luồng khi chạy parallel
         ExcelHelper excelHelper = new ExcelHelper();
-        excelHelper.setExcelFile(ConfigData.EXCEL_PATH_CRM_DATA, "Login");
+        excelHelper.setExcelFile(ConfigData.EXCEL_PATH_CRM_DATA, sheetName);
+        int columnCount = excelHelper.getColumns();
 
-        // Quét tìm dòng có TEST_CASE_NAME khớp tên method
         for (int i = 1; i <= excelHelper.getLastRowNum(); i++) {
             if (testCaseName.equals(excelHelper.getCellData("TEST_CASE_NAME", i))) {
                 Hashtable<String, String> data = new Hashtable<>();
-                data.put("EMAIL", excelHelper.getCellData("EMAIL", i));
-                data.put("PASSWORD", excelHelper.getCellData("PASSWORD", i));
-                return new Object[][] { { data } }; // 1 dòng cho TC này
+                for (int col = 0; col < columnCount; col++) {
+                    String header = excelHelper.getCellData(col, 0);
+                    if (header == null || header.isEmpty()) {
+                        continue; // bỏ qua cột không có tên header
+                    }
+                    // Hashtable không nhận null: ô trống/kiểu lạ thì lưu chuỗi rỗng.
+                    // Giữ nguyên giá trị, KHÔNG trim: test có thể cố ý dùng khoảng trắng (vd password có dấu cách).
+                    String value = excelHelper.getCellData(col, i);
+                    data.put(header, value == null ? "" : value);
+                }
+                return new Object[][] { { data } }; // 1 dòng cho test case này
             }
         }
-        throw new SkipException("Không tìm thấy data cho test case: " + testCaseName);
+        throw new SkipException(
+                "Không tìm thấy data trong sheet '" + sheetName + "' cho test case: " + testCaseName);
     }
 
 }

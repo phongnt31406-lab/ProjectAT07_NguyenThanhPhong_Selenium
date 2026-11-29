@@ -1,142 +1,200 @@
 package com.phongnguyen.testcases;
 
 import java.util.Hashtable;
+import java.util.List;
 
 import org.testng.Assert;
-import org.testng.annotations.AfterClass;
-import org.testng.annotations.BeforeClass;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.Test;
-import org.testng.asserts.SoftAssert;
 
 import com.phongnguyen.common.BaseTest;
 import com.phongnguyen.dataproviders.DataProviderFactory;
-import com.phongnguyen.frameworks.keywords.WebUI;
 import com.phongnguyen.pages.DashboardPage;
 import com.phongnguyen.pages.LoginPage;
 
+/**
+ * Kế thừa BaseTest (KHÔNG phải BaseAuthenticatedTest): mỗi test phải bắt đầu ở trạng thái chưa đăng nhập.
+ * <p>
+ * Data test lấy từ sheet "Login" trong crm_data.xlsx, mỗi test case một dòng theo cột TEST_CASE_NAME
+ * (xem DataProviderFactory.dataLogin). Ô để trống trong Excel được đọc thành chuỗi rỗng,
+ * dùng cho các case bỏ trống Email / Password.
+ */
 public class LoginTest extends BaseTest {
-        private LoginPage loginPage;
-        private DashboardPage dashboardPage;
-        private SoftAssert softAssert;
+    private LoginPage loginPage;
+    private DashboardPage dashboardPage;
 
-        @BeforeClass
-        public void beforeClass() {
-                softAssert = new SoftAssert();
-        }
+    @BeforeMethod
+    public void beforeMethod() {
+        loginPage = new LoginPage();
+    }
 
-        @AfterClass
-        public void afterClass() {
-                softAssert.assertAll();
-        }
+    /** Precondition dùng chung: mở trang Login và chắc chắn form đã hiển thị đúng trước khi thao tác. */
+    private void openLoginPage() {
+        loginPage.openLoginPage();
+        Assert.assertEquals(loginPage.getCurrentUrl(), LoginPage.LOGIN_URL,
+                "Precondition fail: URL trang Login không đúng.");
+        Assert.assertEquals(loginPage.getHeaderLoginPage(), LoginPage.LOGIN_PAGE_HEADER_TEXT,
+                "Precondition fail: header trang Login không đúng.");
+        Assert.assertTrue(loginPage.isLoginFormDisplayed(),
+                "Precondition fail: form Login không hiển thị.");
+    }
 
-        @BeforeMethod
-        public void beforeMethod() {
-                loginPage = new LoginPage();
-        }
+    @Test(description = "Đăng nhập thành công với email và password đúng",
+            dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
+    public void verifyLoginSuccess(Hashtable<String, String> data) {
+        // ===== Arrange =====
+        String email = data.get("EMAIL");
+        String password = data.get("PASSWORD");
+        openLoginPage();
 
-        @Test(priority = 1, dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
-        public void verifyLoginSuccess(Hashtable<String, String> data) {
-                // Arrange
-                loginPage.openLoginPage();
-                loginPage.verifyLoginPageDisplayed();
+        // ===== Act =====
+        dashboardPage = loginPage.loginCRM(email, password);
 
-                // Act
-                dashboardPage = loginPage.loginCRM(data.get("EMAIL"), data.get("PASSWORD"));
+        // ===== Assert =====
+        Assert.assertTrue(dashboardPage.isMenuDashboardDisplayed(),
+                "Fail. The Dashboard menu is not displayed.");
+        Assert.assertEquals(dashboardPage.getCurrentUrl(), DashboardPage.DASHBOARD_URL,
+                "Fail. The Dashboard page URL not match.");
+    }
 
-                // Assert
-                Assert.assertTrue(dashboardPage.isMenuDashboardDisplayed(),
-                                "Fail. The Dashboard menu is not displayed.");
-                Assert.assertEquals(WebUI.getCurrentURL(), DashboardPage.DASHBOARD_URL,
-                                "Fail. The Dashboard page URL not match.");
-        }
+    @Test(description = "Đăng nhập thất bại với email đúng định dạng nhưng không tồn tại trong hệ thống",
+            dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
+    public void verifyLoginFailedwithInvalidEmail(Hashtable<String, String> data) {
+        // ===== Arrange =====
+        String email = data.get("EMAIL");
+        String password = data.get("PASSWORD");
+        openLoginPage();
 
-        @Test
-        public void verifyLoginFailedwithInvalidEmail() {
-                // Arrange
-                loginPage.openLoginPage();
-                loginPage.verifyLoginPageDisplayed();
-                // Action
-                // Email đúng định dạng nhưng không tồn tại trong hệ thống
-                dashboardPage = loginPage.loginCRM("admin123@example.com", "123456");
+        // ===== Act =====
+        loginPage.loginCRM(email, password);
 
-                // Assert
-                Assert.assertTrue(loginPage.isErrorMessageDisplayed(),
-                                "Fail. The error message is not displayed.");
-                Assert.assertEquals(loginPage.getErrorMessageText(), LoginPage.MSG_INVALID_EMAIL_OR_PASSWORD,
-                                "Fail. The error message content not match.");
-                Assert.assertEquals(WebUI.getCurrentURL(), LoginPage.LOGIN_URL,
-                                "Fail. Should stay on the Login page.");
+        // ===== Assert =====
+        Assert.assertTrue(loginPage.isErrorMessageDisplayed(),
+                "Fail. The error message is not displayed.");
+        // So sánh cả danh sách: phải có ĐÚNG 1 thông báo và đúng nội dung mong đợi
+        Assert.assertEquals(loginPage.getErrorMessageTexts(), List.of(LoginPage.MSG_INVALID_EMAIL_OR_PASSWORD),
+                "Fail. The error message content not match.");
+        Assert.assertEquals(loginPage.getCurrentUrl(), LoginPage.LOGIN_URL,
+                "Fail. Should stay on the Login page.");
+    }
 
-        }
+    @Test(description = "Đăng nhập thất bại với password sai",
+            dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
+    public void verifyLoginFailedwithInvalidPassword(Hashtable<String, String> data) {
+        // ===== Arrange =====
+        String email = data.get("EMAIL");
+        String password = data.get("PASSWORD");
+        openLoginPage();
 
-        @Test
-        public void verifyLoginFailedwithInvalidPassword() {
-                // Arrange
-                loginPage.openLoginPage();
-                loginPage.verifyLoginPageDisplayed();
-                // Action
-                dashboardPage = loginPage.loginCRM("admin@example.com", "12345");
+        // ===== Act =====
+        loginPage.loginCRM(email, password);
 
-                // Assert
-                Assert.assertTrue(loginPage.isErrorMessageDisplayed(),
-                                "Fail. The error message is not displayed.");
-                Assert.assertEquals(loginPage.getErrorMessageText(), LoginPage.MSG_INVALID_EMAIL_OR_PASSWORD,
-                                "Fail. The error message content not match.");
-                Assert.assertEquals(WebUI.getCurrentURL(), LoginPage.LOGIN_URL,
-                                "Fail. Should stay on the Login page.");
-        }
+        // ===== Assert =====
+        Assert.assertTrue(loginPage.isErrorMessageDisplayed(),
+                "Fail. The error message is not displayed.");
+        // So sánh cả danh sách: phải có ĐÚNG 1 thông báo và đúng nội dung mong đợi
+        Assert.assertEquals(loginPage.getErrorMessageTexts(), List.of(LoginPage.MSG_INVALID_EMAIL_OR_PASSWORD),
+                "Fail. The error message content not match.");
+        Assert.assertEquals(loginPage.getCurrentUrl(), LoginPage.LOGIN_URL,
+                "Fail. Should stay on the Login page.");
+    }
 
-        @Test
-        public void verifyLoginFailedwithEmailNull() {
-                // Arrange
-                loginPage.openLoginPage();
-                loginPage.verifyLoginPageDisplayed();
+    @Test(description = "Đăng nhập thất bại khi bỏ trống Email",
+            dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
+    public void verifyLoginFailedwithEmailNull(Hashtable<String, String> data) {
+        // ===== Arrange =====
+        String email = data.get("EMAIL"); // trống trong Excel
+        String password = data.get("PASSWORD");
+        openLoginPage();
 
-                // Action
-                dashboardPage = loginPage.loginCRM("", "12345");
-                // Assert
-                Assert.assertTrue(loginPage.isEmailRequiredMessageDisplayed(),
-                                "Fail. The required email message is not displayed.");
-                Assert.assertEquals(WebUI.getCurrentURL(), LoginPage.LOGIN_URL,
-                                "Fail. Should stay on the Login page.");
-        }
+        // ===== Act =====
+        loginPage.loginCRM(email, password);
 
-        @Test
-        public void verifyLoginFailedwithEmailandPassNull() {
-                // Arrange
-                loginPage.openLoginPage();
-                loginPage.verifyLoginPageDisplayed();
+        // ===== Assert =====
+        Assert.assertTrue(loginPage.isEmailRequiredMessageDisplayed(),
+                "Fail. The required Email message is not displayed.");
+        Assert.assertEquals(loginPage.getCurrentUrl(), LoginPage.LOGIN_URL,
+                "Fail. Should stay on the Login page.");
+    }
 
-                // Action
-                dashboardPage = loginPage.loginCRM("", "");
-                // Assert
-                Assert.assertTrue(loginPage.isPasswordRequiredMessageDisplayed(),
-                                "Fail. The required Email message is not displayed.");
-                Assert.assertTrue(loginPage.isPasswordRequiredMessageDisplayed(),
-                                "Fail. The required Password message is not displayed.");
+    @Test(description = "Đăng nhập thất bại khi bỏ trống cả Email và Password",
+            dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
+    public void verifyLoginFailedwithEmailandPassNull(Hashtable<String, String> data) {
+        // ===== Arrange =====
+        String email = data.get("EMAIL"); // trống trong Excel
+        String password = data.get("PASSWORD"); // trống trong Excel
+        openLoginPage();
 
-                Assert.assertEquals(WebUI.getCurrentURL(), LoginPage.LOGIN_URL,
-                                "Fail. Should stay on the Login page.");
+        // ===== Act =====
+        loginPage.loginCRM(email, password);
 
-        }
+        // ===== Assert =====
+        Assert.assertTrue(loginPage.isEmailRequiredMessageDisplayed(),
+                "Fail. The required Email message is not displayed.");
+        Assert.assertTrue(loginPage.isPasswordRequiredMessageDisplayed(),
+                "Fail. The required Password message is not displayed.");
+        Assert.assertEquals(loginPage.getCurrentUrl(), LoginPage.LOGIN_URL,
+                "Fail. Should stay on the Login page.");
+    }
 
-        @Test
-        public void verifyLoginFailedwithEmailFormatInvalid() {
-                // Arrange
-                loginPage.openLoginPage();
-                loginPage.verifyLoginPageDisplayed();
-                // Action
-                // Email sai định dạng (thiếu @)
-                dashboardPage = loginPage.loginCRM("admin@example", "123456");
+    @Test(description = "Đăng nhập thất bại với email sai định dạng mà trình duyệt cho qua (vd admin@example), server báo lỗi",
+            dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
+    public void verifyLoginFailedwithEmailFormatInvalid(Hashtable<String, String> data) {
+        // ===== Arrange =====
+        String email = data.get("EMAIL");
+        String password = data.get("PASSWORD");
+        openLoginPage();
 
-                // Assert
-                Assert.assertTrue(loginPage.isErrorMessageDisplayed(),
-                                "Fail. The error message is not displayed.");
-                Assert.assertEquals(loginPage.getErrorMessageText(), LoginPage.MSG_INVALID_EMAIL_FORMAT,
-                                "Fail. The error message content not match.");
-                Assert.assertEquals(WebUI.getCurrentURL(), LoginPage.LOGIN_URL,
-                                "Fail. Should stay on the Login page.");
-        }
+        // ===== Act =====
+        loginPage.loginCRM(email, password);
 
+        // ===== Assert =====
+        Assert.assertTrue(loginPage.isErrorMessageDisplayed(),
+                "Fail. The error message is not displayed.");
+        // So sánh cả danh sách: phải có ĐÚNG 1 thông báo và đúng nội dung mong đợi
+        Assert.assertEquals(loginPage.getErrorMessageTexts(), List.of(LoginPage.MSG_INVALID_EMAIL_FORMAT),
+                "Fail. The error message content not match.");
+        Assert.assertEquals(loginPage.getCurrentUrl(), LoginPage.LOGIN_URL,
+                "Fail. Should stay on the Login page.");
+    }
+
+    @Test(description = "Đăng nhập thất bại khi bỏ trống Password",
+            dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
+    public void verifyLoginFailedwithPasswordNull(Hashtable<String, String> data) {
+        // ===== Arrange =====
+        String email = data.get("EMAIL");
+        String password = data.get("PASSWORD"); // trống trong Excel
+        openLoginPage();
+
+        // ===== Act =====
+        loginPage.loginCRM(email, password);
+
+        // ===== Assert =====
+        Assert.assertTrue(loginPage.isPasswordRequiredMessageDisplayed(),
+                "Fail. The required Password message is not displayed.");
+        Assert.assertEquals(loginPage.getCurrentUrl(), LoginPage.LOGIN_URL,
+                "Fail. Should stay on the Login page.");
+    }
+
+    @Test(description = "Đăng nhập thất bại với email thiếu tên miền (vd admin@), trình duyệt chặn bằng HTML5 validation",
+            dataProvider = "data_login", dataProviderClass = DataProviderFactory.class)
+    public void verifyLoginFailedwithEmailMissingDomain(Hashtable<String, String> data) {
+        // ===== Arrange =====
+        String email = data.get("EMAIL");
+        String password = data.get("PASSWORD");
+        openLoginPage();
+
+        // ===== Act =====
+        // Ô email type="email" nên trình duyệt chặn ngay, form không được gửi lên server
+        loginPage.loginCRM(email, password);
+
+        // ===== Assert =====
+        Assert.assertFalse(loginPage.isEmailInputValid(),
+                "Fail. The browser should mark the email input as invalid.");
+        // Không so sánh nội dung thông báo vì nó đổi theo ngôn ngữ của trình duyệt, chỉ cần có thông báo
+        Assert.assertFalse(loginPage.getEmailValidationMessage().isEmpty(),
+                "Fail. The browser validation message is not shown.");
+        Assert.assertEquals(loginPage.getCurrentUrl(), LoginPage.LOGIN_URL,
+                "Fail. Should stay on the Login page.");
+    }
 }

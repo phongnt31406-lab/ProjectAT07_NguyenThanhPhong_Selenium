@@ -141,12 +141,4 @@ public class BaseTest {
     public void closeDriver() {
         DriverManager.quit();
     }
-
-    public void sleep(double seconds) {
-        try {
-            Thread.sleep((long) (seconds * 1000));
-        } catch (InterruptedException e) {
-            e.printStackTrace();
-        }
-    }
 }

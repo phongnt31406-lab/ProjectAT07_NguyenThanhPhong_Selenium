@@ -45,13 +45,13 @@ import org.slf4j.LoggerFactory;
 import org.testng.Assert;
 
 import com.phongnguyen.frameworks.drivers.DriverManager;
+import com.phongnguyen.frameworks.utils.LogUtils;
 
 public class WebUI {
 
     private static final Logger log = LoggerFactory.getLogger(WebUI.class);
 
     private static int EXPLICIT_WAIT_TIMEOUT = 10;
-    private static double STEP_TIME = 0;
     private static int PAGE_LOAD_TIMEOUT = 20;
     private static int RETRY_TIMEOUT = 15;
     private static int RETRY_POLLING_MILLIS = 500;
@@ -166,6 +166,156 @@ public class WebUI {
             clickElement(buttonDropdown);
             waitForElementVisible(searchBox);
         }
+    }
+
+    // ===== Selectpicker (bootstrap-select) =====
+    // Quy ước của thư viện bootstrap-select (không riêng dự án nào): thẻ <select> gốc bị ẩn, thư viện vẽ ra
+    // <button data-id="{selectId}"> và ngay sau nó là <div class="dropdown-menu"> chứa các option
+    // (có thêm .bs-searchbox nếu bật data-live-search). selectId = id của thẻ <select> gốc.
+
+    /**
+     * Locator option có text đúng bằng optionText trong dropdown selectpicker có data-id = selectId.
+     * Dùng text() thay vì normalize-space() của cả span: option có subtext (vd Currency "$", "€")
+     * render chung trong span.text, nên text đầy đủ là "USD$" chứ không phải "USD".
+     */
+    public static By selectPickerOptionByText(String selectId, String optionText) {
+        return By.xpath("//button[@data-id='" + selectId + "']/following-sibling::div[contains(@class,'dropdown-menu')]"
+                + "//li[not(contains(@class,'hidden'))]/a[.//span[contains(@class,'text') and normalize-space(text())="
+                + xpathLiteral(optionText) + "]]");
+    }
+
+    /** Locator nút mở dropdown của selectpicker. */
+    public static By selectPickerButton(String selectId) {
+        return By.cssSelector("button[data-id='" + selectId + "']");
+    }
+
+    /** Locator ô search bên trong dropdown của selectpicker có data-live-search="true". */
+    public static By selectPickerSearchInput(String selectId) {
+        return By.cssSelector("button[data-id='" + selectId + "'] ~ .dropdown-menu .bs-searchbox input");
+    }
+
+    /**
+     * Chọn option trong selectpicker CÓ ô search (kể cả loại ajax-search, option chỉ có sau khi gõ):
+     * mở dropdown, gõ từ khoá, chờ option hiện ra rồi click. Dùng cho dropdown single select (tự đóng sau khi chọn).
+     */
+    public static void selectPickerWithSearch(String selectId, String optionText) {
+        By searchBox = selectPickerSearchInput(selectId);
+        By option = selectPickerOptionByText(selectId, optionText);
+        searchSelectPickerOption(selectPickerButton(selectId), searchBox, option, optionText, 3);
+        clickElement(option);
+        waitForElementInVisible(searchBox);
+        logConsole("Chọn '" + optionText + "' trong selectpicker #" + selectId);
+    }
+
+    /** Chọn option trong selectpicker KHÔNG có ô search: mở dropdown rồi click thẳng option. Single select. */
+    public static void selectPickerWithoutSearch(String selectId, String optionText) {
+        By option = selectPickerOptionByText(selectId, optionText);
+        clickElement(selectPickerButton(selectId));
+        waitForElementVisible(option);
+        clickElement(option);
+        waitForElementInVisible(option);
+        logConsole("Chọn '" + optionText + "' trong selectpicker #" + selectId);
+    }
+
+    /**
+     * Text của (các) option đang được chọn trong thẻ select (kể cả select bị selectpicker ẩn đi).
+     * Không đọc attribute title của nút selectpicker vì title có thể lẫn subtext (vd "USD $").
+     * Multiple select trả về các option nối bằng ", ".
+     */
+    public static String getSelectedOptionsText(By selectLocator) {
+        waitForElementPresent(selectLocator);
+        Object text = executeJS(
+                "return Array.from(arguments[0].selectedOptions).map(o => o.text.trim()).join(', ');",
+                getWebElement(selectLocator));
+        return text == null ? "" : text.toString();
+    }
+
+    // ===== DataTables (jQuery DataTables) =====
+    // Quy ước của thư viện DataTables (không riêng dự án nào): bảng <table id="{tableId}">, ô search nằm trong
+    // <div id="{tableId}_filter">, khi không có kết quả thì render 1 dòng chứa <td class="dataTables_empty">.
+    // Luôn ghi rõ thẻ "table#{tableId}" vì có trang dùng trùng id đó cho 1 element khác.
+
+    private static By dataTableRows(String tableId) {
+        return By.cssSelector("table#" + tableId + " tbody tr");
+    }
+
+    private static By dataTableEmptyCell(String tableId) {
+        return By.cssSelector("table#" + tableId + " td.dataTables_empty");
+    }
+
+    /**
+     * Gõ từ khoá vào ô Search của DataTable và CHỜ bảng lọc xong.
+     * <p>
+     * Bảng nạp bằng ajax: gõ xong, các dòng CŨ vẫn còn trên màn hình cho tới khi kết quả mới về.
+     * Đọc bảng ngay lúc đó sẽ thấy nhầm dữ liệu cũ. Vì vậy hàm chờ tới khi bảng ở trạng thái "đã lọc xong":
+     * hoặc hiện ô "No matching records found", hoặc MỌI dòng đều chứa từ khoá.
+     *
+     * @param tableId id của thẻ table, vd "clients", "projects"
+     */
+    public static void searchDataTable(String tableId, String keyword) {
+        By searchInput = By.cssSelector("#" + tableId + "_filter input[type='search']");
+        waitForElementVisible(searchInput);
+        setText(searchInput, keyword);
+
+        String lowerKeyword = keyword.toLowerCase();
+        retryUntil(_driver -> {
+            List<WebElement> rows = _driver.findElements(dataTableRows(tableId));
+            if (rows.isEmpty()) {
+                return false;
+            }
+            if (!_driver.findElements(dataTableEmptyCell(tableId)).isEmpty()) {
+                return true;
+            }
+            return rows.stream().allMatch(row -> row.getText().toLowerCase().contains(lowerKeyword));
+        });
+        logConsole("Search DataTable #" + tableId + ": '" + keyword + "'");
+    }
+
+    /** DataTable đang hiện ô "No matching records found" / "No entries found" (không có dòng dữ liệu). */
+    public static boolean isDataTableEmpty(String tableId) {
+        return !getWebElements(dataTableEmptyCell(tableId)).isEmpty();
+    }
+
+    /** Số dòng dữ liệu đang hiển thị (trang hiện tại). Trả về 0 khi bảng chỉ có dòng thông báo rỗng. */
+    public static int getDataTableRowCount(String tableId) {
+        if (isDataTableEmpty(tableId)) {
+            return 0;
+        }
+        return getWebElements(dataTableRows(tableId)).size();
+    }
+
+    /**
+     * Có link nào trong thân bảng mà text ĐÚNG BẰNG linkText không (vd tên customer / project ở cột tên).
+     * So khớp tuyệt đối, nên "ABC" không khớp nhầm "ABC 2".
+     */
+    public static boolean isLinkInDataTable(String tableId, String linkText) {
+        By link = By.xpath("//table[@id='" + tableId + "']//tbody//a[normalize-space()=" + xpathLiteral(linkText) + "]");
+        return !getWebElements(link).isEmpty();
+    }
+
+    /**
+     * Bọc chuỗi text thành literal an toàn cho XPath (xử lý trường hợp text có dấu nháy).
+     * XPath 1.0 không có cách escape dấu nháy, nên:
+     * không có nháy đơn → 'abc'; có nháy đơn nhưng không có nháy kép → "O'Brien";
+     * có cả hai → concat('...', "'", '...').
+     */
+    public static String xpathLiteral(String text) {
+        if (!text.contains("'")) {
+            return "'" + text + "'";
+        }
+        if (!text.contains("\"")) {
+            return "\"" + text + "\"";
+        }
+        String[] parts = text.split("'", -1);
+        StringBuilder builder = new StringBuilder("concat(");
+        for (int i = 0; i < parts.length; i++) {
+            if (i > 0) {
+                builder.append(", \"'\", ");
+            }
+            builder.append("'").append(parts[i]).append("'");
+        }
+        builder.append(")");
+        return builder.toString();
     }
 
     // Wait for Element
@@ -287,6 +437,19 @@ public class WebUI {
         wait.until(ExpectedConditions.urlContains(url));
     }
 
+    public static void waitForCurrentURLMatches(String regex) {
+        try {
+            WebDriverWait wait = new WebDriverWait(DriverManager.getDriver(), Duration.ofSeconds(EXPLICIT_WAIT_TIMEOUT),
+                    Duration.ofMillis(500));
+            wait.until(ExpectedConditions.urlMatches(regex));
+        } catch (Throwable error) {
+            LogUtils.error(
+                    "Timeout chờ URL khớp '" + regex + "'. URL hiện tại: " + DriverManager.getDriver().getCurrentUrl());
+            Assert.fail(
+                    "Timeout chờ URL khớp '" + regex + "'. URL hiện tại: " + DriverManager.getDriver().getCurrentUrl());
+        }
+    }
+
     // Chờ đợi trang load xong mới thao tác
     public static void waitForPageLoaded() {
         WebDriverWait wait = new WebDriverWait(
@@ -352,13 +515,6 @@ public class WebUI {
         }
     }
 
-    public static void sleep(double second) {
-        try {
-            Thread.sleep((long) (1000 * second));
-        } catch (InterruptedException e) {
-            throw new RuntimeException(e);
-        }
-    }
 
     public static void logConsole(Object message) {
         System.out.println(message);
@@ -423,7 +579,6 @@ public class WebUI {
 
     public static void openURL(String url) {
         DriverManager.getDriver().get(url);
-        sleep(STEP_TIME);
         logConsole("\uD83C\uDF10 Open URL:  " + url);
     }
 
@@ -434,7 +589,6 @@ public class WebUI {
 
     public static void clickElement(By by) {
         waitForElementClickable(by);
-        sleep(STEP_TIME);
         // Tìm lại element ngay trước khi click, và thử lại nếu node bị thay mới đúng
         // lúc đó
         retryUntil(_driver -> {
@@ -446,7 +600,6 @@ public class WebUI {
 
     public static void clickElement(By by, int timeout) {
         waitForElementClickable(by, timeout);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             _driver.findElement(by).click();
             return true;
@@ -464,7 +617,6 @@ public class WebUI {
      */
     public static void setText(By by, String value) {
         waitForElementVisible(by);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             WebElement element = _driver.findElement(by);
             element.clear();
@@ -491,7 +643,6 @@ public class WebUI {
 
     public static String getElementText(By by) {
         waitForElementVisible(by);
-        sleep(STEP_TIME);
         logConsole("Get text of element " + by);
         String text = retryUntil(_driver -> _driver.findElement(by).getText());
         logConsole("==> TEXT: " + text);
@@ -517,7 +668,6 @@ public class WebUI {
 
     public static void smartWait() {
         waitForPageLoaded();
-        sleep(STEP_TIME);
     }
 
     public static void scrollToElement(By by) {
@@ -703,7 +853,6 @@ public class WebUI {
         if (DriverManager.getDriver() instanceof JavascriptExecutor) {
             ((JavascriptExecutor) DriverManager
                     .getDriver()).executeScript("arguments[0].style.border='3px solid red'", getWebElement(by));
-            sleep(1);
         }
         return getWebElement(by);
     }
@@ -775,7 +924,6 @@ public class WebUI {
      */
     public static void selectOptionByText(By by, String text) {
         waitForElementVisible(by);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             new Select(_driver.findElement(by)).selectByVisibleText(text);
             return true;
@@ -785,7 +933,6 @@ public class WebUI {
 
     public static void selectOptionByValue(By by, String value) {
         waitForElementVisible(by);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             new Select(_driver.findElement(by)).selectByValue(value);
             return true;
@@ -795,7 +942,6 @@ public class WebUI {
 
     public static void selectOptionByIndex(By by, int index) {
         waitForElementVisible(by);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             new Select(_driver.findElement(by)).selectByIndex(index);
             return true;
@@ -851,7 +997,6 @@ public class WebUI {
      */
     public static void setCheckboxState(By by, boolean expectedChecked) {
         waitForElementPresent(by);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             WebElement element = _driver.findElement(by);
             if (element.isSelected() != expectedChecked) {
@@ -865,7 +1010,6 @@ public class WebUI {
 
     public static void selectRadioButton(By by) {
         waitForElementPresent(by);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             WebElement element = _driver.findElement(by);
             if (!element.isSelected()) {
@@ -1006,7 +1150,6 @@ public class WebUI {
      */
     public static void clickElementByJS(By by) {
         waitForElementPresent(by);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             WebElement element = _driver.findElement(by);
             ((JavascriptExecutor) _driver).executeScript("arguments[0].scrollIntoView({block: 'center'});", element);
@@ -1024,7 +1167,6 @@ public class WebUI {
      */
     public static void setTextByJS(By by, String value) {
         waitForElementPresent(by);
-        sleep(STEP_TIME);
         retryUntil(_driver -> {
             WebElement element = _driver.findElement(by);
             ((JavascriptExecutor) _driver).executeScript(

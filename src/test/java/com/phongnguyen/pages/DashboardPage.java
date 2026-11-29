@@ -16,14 +16,19 @@ public class DashboardPage extends BasePage {
     public static final String DASHBOARD_URL = ConfigData.BASE_URL + "/admin/";
 
     // Khai báo các element dạng đối tượng By (phương thức tìm kiếm)
-    private By menuDashBoard = By.xpath("//li[contains(@class,'menu-item-dashboard')]");
-
-    
+    private By dashboardMenuItem = By.xpath("//li[contains(@class,'menu-item-dashboard')]");
 
     // ===== Lấy dữ liệu (getter) cho test assert =====
 
-    /** Chờ tối đa theo timeout mặc định, trả về true nếu menu Dashboard hiển thị. */
+    /**
+     * Chờ tối đa theo timeout mặc định, trả về true nếu menu Dashboard hiển thị.
+     */
     public boolean isMenuDashboardDisplayed() {
-        return WebUI.isElementVisible(menuDashBoard);
+        return WebUI.isElementVisible(dashboardMenuItem);
     }
+
+    public String getCurrentUrl() {
+        return WebUI.getCurrentURL();
+    }
+
 }

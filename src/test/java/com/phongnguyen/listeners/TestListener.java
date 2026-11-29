@@ -9,7 +9,6 @@ import com.aventstack.extentreports.Status;
 import com.phongnguyen.frameworks.constants.ConfigData;
 import com.phongnguyen.frameworks.helpers.CaptureHelper;
 import com.phongnguyen.frameworks.helpers.PropertiesHelper;
-import com.phongnguyen.frameworks.keywords.WebUI;
 import com.phongnguyen.frameworks.reports.ExtentReportManager;
 import com.phongnguyen.frameworks.reports.ExtentTestManager;
 import com.phongnguyen.frameworks.utils.LogUtils;
@@ -72,7 +71,6 @@ public class TestListener implements ITestListener, IInvokedMethodListener {
         }
 
         if (ConfigData.VIDEO_RECORD_ACTIVE.equalsIgnoreCase("true")) {
-            WebUI.sleep(2);
             CaptureHelper.stopRecord();
         }
     }
@@ -93,7 +91,6 @@ public class TestListener implements ITestListener, IInvokedMethodListener {
         }
 
         if (ConfigData.VIDEO_RECORD_ACTIVE.equalsIgnoreCase("true")) {
-            WebUI.sleep(2);
             CaptureHelper.stopRecord();
         }
     }
@@ -107,7 +104,6 @@ public class TestListener implements ITestListener, IInvokedMethodListener {
         ExtentTestManager.logMessage(Status.SKIP, result.getThrowable().toString());
 
         if (ConfigData.VIDEO_RECORD_ACTIVE.equalsIgnoreCase("true")) {
-            WebUI.sleep(2);
             CaptureHelper.stopRecord();
         }
     }

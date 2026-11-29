@@ -1,12 +1,15 @@
 package com.phongnguyen.frameworks.constants;
 
+import com.phongnguyen.frameworks.drivers.ParameterManager;
 import com.phongnguyen.frameworks.helpers.PropertiesHelper;
 
 public class ConfigData {
     public static String BASE_URL = "https://crm.anhtester.com";
     public static String LOGIN_URL = "https://crm.anhtester.com/admin/authentication";
-    public static String EMAIL_ADMIN = "admin@example.com";
-    public static String PASSWORD_ADMIN = "123456";
+    // Tài khoản admin: KHÔNG viết cứng trong code. Thứ tự ưu tiên của ParameterManager:
+    // -DEMAIL_ADMIN (Maven) > biến môi trường > config.properties
+    public static String EMAIL_ADMIN = ParameterManager.getConfigValue("EMAIL_ADMIN", "");
+    public static String PASSWORD_ADMIN = ParameterManager.getConfigValue("PASSWORD_ADMIN", "");
 
     // File JSON trung gian để chia sẻ dữ liệu giữa các test case (Customer ->
     // Project)

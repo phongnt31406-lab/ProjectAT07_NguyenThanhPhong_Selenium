@@ -1,28 +1,35 @@
-<suite name="Suite CRM smoke" parallel="none" thread-count="3">
-   <test name="Login Test" parallel="methods">
+<!--
+   Giới hạn tối đa 3 luồng (3 trình duyệt cùng lúc) cho máy cấu hình yếu:
+   - parallel="none" ở suite: các <test> chạy LẦN LƯỢT, không chồng lên nhau.
+   - parallel="methods" + thread-count="3" ở từng <test>: tối đa 3 test case của <test> đó chạy song song.
+   - data-provider-thread-count="3": DataProvider có parallel=true cũng không vượt quá 3 luồng (mặc định là 10).
+-->
+<suite name="Suite CRM smoke" parallel="none" thread-count="3" data-provider-thread-count="3">
+   <test name="Login Test" parallel="methods" thread-count="3">
       <parameter name="browser" value="chrome" />
       <classes>
          <class name="com.phongnguyen.testcases.LoginTest" />
       </classes>
    </test>
+
+   <test name="Customer Test" parallel="methods" thread-count="3">
+      <parameter name="browser" value="chrome" />
+      <classes>
+         <class name="com.phongnguyen.testcases.CustomersTest" />
+      </classes>
+   </test>
+
+   <test name="Project Test" parallel="methods" thread-count="3">
+      <parameter name="browser" value="chrome" />
+      <classes>
+         <class name="com.phongnguyen.testcases.ProjectsTest" />
+      </classes>
+   </test>
+
    <!--  <test name="Dashboard Test" parallel="methods">
       <parameter name="browser" value="chrome" />
       <classes>
          <class name="com.anhtester.Bai36_AllureReport.testcases.DashboardTest" />
-      </classes>
-   </test>
-
-   <test name="Customer Test" parallel="methods">
-      <parameter name="browser" value="chrome" />
-      <classes>
-         <class name="com.anhtester.Bai36_AllureReport.testcases.CustomersTest" />
-      </classes>
-   </test>
-
-   <test name="Project Test" parallel="methods">
-      <parameter name="browser" value="chrome" />
-      <classes>
-         <class name="com.anhtester.Bai36_AllureReport.testcases.ProjectsTest" />
       </classes>
    </test>
 

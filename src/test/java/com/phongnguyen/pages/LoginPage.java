@@ -1,7 +1,8 @@
 package com.phongnguyen.pages;
 
+import java.util.List;
+
 import org.openqa.selenium.By;
-import org.testng.Assert;
 
 import com.phongnguyen.frameworks.constants.ConfigData;
 import com.phongnguyen.frameworks.keywords.WebUI;
@@ -21,13 +22,15 @@ public class LoginPage extends BasePage {
     public static final String MSG_INVALID_EMAIL_FORMAT = "The Email Address field must contain a valid email address.";
 
     // Khai báo các element dạng đối tượng By (phương thức tìm kiếm)
-    private By headerPage = By.xpath("//h1[normalize-space()='Login']");
-    private By inputEmail = By.xpath("//input[@id='email']");
-    private By inputPassword = By.xpath("//input[@id='password']");
-    private By buttonLogin = By.xpath("//button[normalize-space()='Login']");
-    private By errorMessage = By.xpath("//div[contains(@class,'alert-danger')]");
-    private By alertEmailRequiredMessage = By.xpath("//div[normalize-space()='The Email Address field is required.']");
-    private By alertPasswordRequiredMessage = By.xpath("//div[normalize-space()='The Password field is required.']");
+    private By loginHeader = By.xpath("//h1[normalize-space()='Login']");
+    private By emailInput = By.xpath("//input[@id='email']");
+    private By passwordInput = By.xpath("//input[@id='password']");
+    private By loginButton = By.xpath("//button[normalize-space()='Login']");
+    // Mọi thông báo lỗi đều cùng class "alert alert-danger", chỉ khác nhau ở nội dung chữ.
+    // Có thể hiện NHIỀU thông báo cùng lúc (vd bỏ trống cả Email lẫn Password), nên đọc dạng danh sách.
+    private By errorMessages = By.cssSelector(".alert-danger");
+    private By emailRequiredMessage = By.xpath("//div[normalize-space()='The Email Address field is required.']");
+    private By passwordRequiredMessage = By.xpath("//div[normalize-space()='The Password field is required.']");
 
     // ===== Action =====
 
@@ -43,16 +46,24 @@ public class LoginPage extends BasePage {
         return new DashboardPage();
     }
 
+    /**
+     * Đăng nhập bằng tài khoản admin cấu hình sẵn (EMAIL_ADMIN / PASSWORD_ADMIN).
+     * Test cần thử email/password khác (login sai...) thì vẫn dùng loginCRM(email, password).
+     */
+    public DashboardPage loginAsAdmin() {
+        return loginCRM(ConfigData.EMAIL_ADMIN, ConfigData.PASSWORD_ADMIN);
+    }
+
     private void setEmail(String email) {
-        WebUI.setText(inputEmail, email);
+        WebUI.setText(emailInput, email);
     }
 
     private void setPassword(String password) {
-        WebUI.setText(inputPassword, password);
+        WebUI.setText(passwordInput, password);
     }
 
     private void clickLoginButton() {
-        WebUI.clickElement(buttonLogin);
+        WebUI.clickElement(loginButton);
     }
 
     // ===== getter data for test assert =====
@@ -62,34 +73,50 @@ public class LoginPage extends BasePage {
     }
 
     public String getHeaderLoginPage() {
-        return WebUI.getElementText(headerPage);
+        return WebUI.getElementText(loginHeader);
     }
 
     public boolean isErrorMessageDisplayed() {
-        return WebUI.isElementVisible(errorMessage);
+        return WebUI.isElementVisible(errorMessages);
     }
 
-    public String getErrorMessageText() {
-        return WebUI.getElementText(errorMessage).trim();
+    /** Nội dung của TẤT CẢ thông báo lỗi đang hiển thị (đã trim). Chờ ít nhất 1 thông báo hiện ra rồi mới đọc. */
+    public List<String> getErrorMessageTexts() {
+        WebUI.waitForElementVisible(errorMessages);
+        return WebUI.getAllElementsText(errorMessages);
     }
 
     public boolean isEmailRequiredMessageDisplayed() {
-        return WebUI.isElementVisible(alertEmailRequiredMessage);
+        return WebUI.isElementVisible(emailRequiredMessage);
     }
 
     public boolean isPasswordRequiredMessageDisplayed() {
-        return WebUI.isElementVisible(alertPasswordRequiredMessage);
+        return WebUI.isElementVisible(passwordRequiredMessage);
     }
 
-    // ===== Verify page (precondition guard) =====
-    public void verifyLoginPageDisplayed() {
-        Assert.assertEquals(WebUI.getCurrentURL(), LOGIN_URL,
-                "Fail. The Login page URL not match.");
-        Assert.assertEquals(getHeaderLoginPage(), LOGIN_PAGE_HEADER_TEXT,
-                "Fail. The Login page header not match.");
-        Assert.assertTrue(WebUI.isElementVisible(inputEmail)
-                && WebUI.isElementVisible(inputPassword)
-                && WebUI.isElementVisible(buttonLogin),
-                "Fail. The Login form is not displayed.");
+    /**
+     * Ô email có type="email" nên trình duyệt tự kiểm tra định dạng (HTML5 validation).
+     * Email như "admin@" bị trình duyệt chặn ngay, form KHÔNG được gửi lên server,
+     * nên không có thông báo lỗi trên trang để đọc - phải hỏi trạng thái hợp lệ của chính ô input.
+     */
+    public boolean isEmailInputValid() {
+        return (Boolean) WebUI.executeJS("return arguments[0].validity.valid;", WebUI.getWebElement(emailInput));
+    }
+
+    /** Thông báo của trình duyệt cho ô email (rỗng nếu hợp lệ). Nội dung phụ thuộc ngôn ngữ trình duyệt. */
+    public String getEmailValidationMessage() {
+        Object message = WebUI.executeJS("return arguments[0].validationMessage;", WebUI.getWebElement(emailInput));
+        return message == null ? "" : message.toString();
+    }
+
+    public String getCurrentUrl() {
+        return WebUI.getCurrentURL();
+    }
+
+    /** Form login hiển thị đủ ô Email, ô Password và nút Login. */
+    public boolean isLoginFormDisplayed() {
+        return WebUI.isElementVisible(emailInput)
+                && WebUI.isElementVisible(passwordInput)
+                && WebUI.isElementVisible(loginButton);
     }
 }
