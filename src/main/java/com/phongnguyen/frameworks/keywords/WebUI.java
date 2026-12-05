@@ -207,6 +207,47 @@ public class WebUI {
         logConsole("Chọn '" + optionText + "' trong selectpicker #" + selectId);
     }
 
+    /**
+     * Locator option có text CHỨA partialText. Dùng khi text option có thêm phần khác ngoài giá trị cần chọn,
+     * vd dropdown Related To hiển thị "#3568 - Tên project - Tên customer".
+     */
+    public static By selectPickerOptionContainingText(String selectId, String partialText) {
+        return By.xpath("//button[@data-id='" + selectId + "']/following-sibling::div[contains(@class,'dropdown-menu')]"
+                + "//li[not(contains(@class,'hidden'))]/a[.//span[contains(@class,'text') and contains(normalize-space(.),"
+                + xpathLiteral(partialText) + ")]]");
+    }
+
+    /**
+     * Giống selectPickerWithSearch nhưng chọn option có text CHỨA optionPartialText (thay vì bằng tuyệt đối).
+     * Single select (tự đóng sau khi chọn).
+     *
+     * @param keyword           từ khoá gõ vào ô search
+     * @param optionPartialText phần text option phải chứa; nên đủ đặc trưng để chỉ khớp 1 option
+     */
+    public static void selectPickerWithSearchContaining(String selectId, String keyword, String optionPartialText) {
+        By searchBox = selectPickerSearchInput(selectId);
+        By option = selectPickerOptionContainingText(selectId, optionPartialText);
+        searchSelectPickerOption(selectPickerButton(selectId), searchBox, option, keyword, 3);
+        clickElement(option);
+        waitForElementInVisible(searchBox);
+        logConsole("Chọn option chứa '" + optionPartialText + "' trong selectpicker #" + selectId);
+    }
+
+    /**
+     * Thêm 1 option trong selectpicker MULTIPLE có ô search (giữ nguyên các option đã chọn trước đó).
+     * Multiple select KHÔNG tự đóng dropdown sau khi chọn, nên bấm lại nút để đóng rồi chờ dropdown biến mất.
+     */
+    public static void selectPickerMultiWithSearch(String selectId, String optionText) {
+        By button = selectPickerButton(selectId);
+        By searchBox = selectPickerSearchInput(selectId);
+        By option = selectPickerOptionByText(selectId, optionText);
+        searchSelectPickerOption(button, searchBox, option, optionText, 3);
+        clickElement(option);
+        clickElement(button);
+        waitForElementInVisible(searchBox);
+        logConsole("Thêm '" + optionText + "' vào selectpicker multiple #" + selectId);
+    }
+
     /** Chọn option trong selectpicker KHÔNG có ô search: mở dropdown rồi click thẳng option. Single select. */
     public static void selectPickerWithoutSearch(String selectId, String optionText) {
         By option = selectPickerOptionByText(selectId, optionText);
@@ -228,6 +269,107 @@ public class WebUI {
                 "return Array.from(arguments[0].selectedOptions).map(o => o.text.trim()).join(', ');",
                 getWebElement(selectLocator));
         return text == null ? "" : text.toString();
+    }
+
+    // ===== Tag-it (jQuery UI tag-it) =====
+    // Quy ước thư viện: <input id="{inputId}" class="tagit-hidden-field"> giữ giá trị thật ("tag1,tag2"),
+    // ngay sau nó là <ul class="tagit"> có <li class="tagit-new"><input> để người dùng gõ tag.
+
+    /**
+     * Thêm các tag vào ô tag-it. Mỗi tag gõ kèm dấu phẩy (ký tự phân tách của tag-it) để tạo tag,
+     * không dùng Enter vì Enter có thể submit form. Chờ tới khi ô ẩn đã chứa tag rồi mới gõ tag tiếp theo.
+     * <p>
+     * Tag-it có danh sách gợi ý (jQuery UI autocomplete, ul.ui-autocomplete) bật lên khi gõ trùng tag đã có
+     * trên hệ thống. Danh sách này KHÔNG tự đóng và che các field bên dưới, nên cuối hàm cho ô nhập tag mất focus
+     * (autocomplete tự đóng khi blur) rồi chờ tới khi không còn danh sách nào hiển thị.
+     * KHÔNG dùng phím ESC: nếu ô tag nằm trong modal Bootstrap, ESC sẽ đóng luôn cả modal.
+     */
+    public static void addTagsToTagIt(String inputId, List<String> tags) {
+        By newTagInput = By.cssSelector("input#" + inputId + " + ul.tagit li.tagit-new input");
+        By suggestionMenu = By.cssSelector("ul.ui-autocomplete");
+        waitForElementVisible(newTagInput);
+        for (String tag : tags) {
+            retryUntil(_driver -> {
+                _driver.findElement(newTagInput).sendKeys(tag + ",");
+                return true;
+            });
+            retryUntil(_driver -> getTagItValues(inputId).contains(tag));
+        }
+        retryUntil(_driver -> {
+            boolean menuOpen = _driver.findElements(suggestionMenu).stream().anyMatch(WebElement::isDisplayed);
+            if (menuOpen) {
+                executeJS("arguments[0].blur();", _driver.findElement(newTagInput));
+                return false;
+            }
+            return true;
+        });
+        logConsole("Thêm tags " + tags + " vào tag-it #" + inputId);
+    }
+
+    /** Danh sách tag đang có trong ô ẩn của tag-it (đọc thuộc tính value, kể cả khi ô bị ẩn). */
+    public static List<String> getTagItValues(String inputId) {
+        Object value = executeJS("var e=document.getElementById(arguments[0]);return e? e.value : '';", inputId);
+        List<String> result = new ArrayList<>();
+        for (String tag : String.valueOf(value).split(",")) {
+            if (!tag.trim().isEmpty()) {
+                result.add(tag.trim());
+            }
+        }
+        return result;
+    }
+
+    // ===== xdsoft datetimepicker (jQuery DateTimePicker) =====
+    // Quy ước thư viện: popup lịch là <div class="xdsoft_datetimepicker"> gắn ở cuối <body>, mở khi ô ngày được focus.
+
+    /**
+     * Chờ cho tới khi không còn popup lịch xdsoft nào hiển thị. Nếu còn, click vào outsideElement để đóng rồi kiểm tra lại.
+     * Cần thiết vì popup có thể mở CHẬM hơn thao tác trước đó và che các field bên dưới (lỗi click intercepted).
+     * <p>
+     * Chỉ coi là đã đóng khi 2 lần kiểm tra LIÊN TIẾP (cách nhau 1 chu kỳ polling của retryUntil) đều không thấy popup:
+     * kiểm tra 1 lần dễ rơi vào lúc popup chưa kịp mở (hay gặp khi chạy headless), coi là đã đóng rồi popup mới bật lên.
+     *
+     * @param outsideElement element nằm ngoài popup, click vào để đóng lịch (vd 1 ô input khác của form)
+     */
+    public static void waitForDateTimePickerClosed(By outsideElement) {
+        By popup = By.cssSelector("div.xdsoft_datetimepicker");
+        int[] closedChecks = { 0 };
+        retryUntil(_driver -> {
+            boolean anyOpen = _driver.findElements(popup).stream().anyMatch(WebElement::isDisplayed);
+            if (anyOpen) {
+                closedChecks[0] = 0;
+                _driver.findElement(outsideElement).click();
+                return false;
+            }
+            closedChecks[0]++;
+            return closedChecks[0] >= 2;
+        });
+    }
+
+    // ===== TinyMCE =====
+    // Quy ước thư viện: editor của <textarea id="{editorId}"> nằm trong <iframe id="{editorId}_ifr">,
+    // vùng soạn thảo là <body id="tinymce" contenteditable="true">.
+
+    /**
+     * Xoá nội dung cũ và gõ text vào editor TinyMCE, sau đó luôn quay về trang chính.
+     * Hỗ trợ editor khởi tạo trễ: có trang chỉ biến textarea thành TinyMCE khi người dùng click vào
+     * (vd onclick="init_editor(...)"). Nếu chưa có iframe thì click textarea để kích hoạt rồi chờ iframe hiện ra.
+     */
+    public static void setTinyMceText(String editorId, String text) {
+        By iframe = By.id(editorId + "_ifr");
+        if (getWebElements(iframe).isEmpty()) {
+            clickElement(By.id(editorId));
+        }
+        waitForElementVisible(iframe);
+        DriverManager.getDriver().switchTo().frame(getWebElement(iframe));
+        try {
+            WebElement body = DriverManager.getDriver().findElement(By.id("tinymce"));
+            body.click();
+            body.sendKeys(Keys.chord(Keys.CONTROL, "a"), Keys.DELETE);
+            body.sendKeys(text);
+        } finally {
+            DriverManager.getDriver().switchTo().defaultContent();
+        }
+        logConsole("Nhập vào TinyMCE #" + editorId + ": " + text);
     }
 
     // ===== DataTables (jQuery DataTables) =====

@@ -107,6 +107,11 @@ public class DataProviderFactory {
         return getDataByTestCaseName("Projects", method);
     }
 
+    @DataProvider(name = "data_tasks")
+    public Object[][] dataTasks(Method method) {
+        return getDataByTestCaseName("Tasks", method);
+    }
+
     /**
      * Tìm trong sheet dòng có cột TEST_CASE_NAME trùng tên method test (TestNG tự truyền Method vào),
      * trả về TOÀN BỘ cột của dòng đó dạng Hashtable: key = tên cột ở dòng header, value = giá trị ô.

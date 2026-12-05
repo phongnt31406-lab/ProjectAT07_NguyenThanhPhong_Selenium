@@ -35,10 +35,6 @@ public class CustomersPage extends BasePage {
     private By phoneInput = By.id("phonenumber");
     private By websiteInput = By.id("website");
     private By groupsSelect = By.id("groups_in[]");
-    private By groupsDropdownButton = By.cssSelector("button[data-id='groups_in[]']");
-    // Ô search nằm trong dropdown của selectpicker Groups (data-live-search="true")
-    private By groupsSearchInput = By.xpath(
-            "//button[@data-id='groups_in[]']/following-sibling::div[contains(@class,'dropdown-menu')]//div[contains(@class,'bs-searchbox')]/input");
     // Nút "+" bên phải field Groups, mở modal Add New Customer Group
     private By addCustomerGroupButton = By
             .xpath("//div[@app-field-wrapper='groups_in[]']//a[@data-target='#customer_group_modal']");
@@ -166,16 +162,6 @@ public class CustomersPage extends BasePage {
 
     // Customer Group
 
-    /**
-     * Option có text đúng bằng groupName trong dropdown Groups (đã render bởi
-     * selectpicker).
-     */
-    private By groupOptionByName(String groupName) {
-        return By.xpath("//button[@data-id='groups_in[]']/following-sibling::div[contains(@class,'dropdown-menu')]"
-                + "//li[not(contains(@class,'hidden'))]/a[.//span[@class='text' and normalize-space()='" + groupName
-                + "']]");
-    }
-
     @Step("Click nút + để mở modal Add New Customer Group")
     public CustomersPage clickAddCustomerGroupButton() {
         WebUI.waitForElementClickable(addCustomerGroupButton);
@@ -226,16 +212,8 @@ public class CustomersPage extends BasePage {
 
     @Step("Chọn Customer Group: {0} ở field Groups")
     public CustomersPage selectCustomerGroup(String groupName) {
-        By optionGroup = groupOptionByName(groupName);
-        // Mở dropdown, gõ tên group vào ô search và chờ option hiện ra (tự gõ lại nếu
-        // hụt)
-        WebUI.searchSelectPickerOption(groupsDropdownButton, groupsSearchInput, optionGroup, groupName, 3);
-        WebUI.clickElement(optionGroup);
-        // Groups là multiple select nên dropdown không tự đóng sau khi chọn, bấm lại
-        // nút để đóng
-        WebUI.clickElement(groupsDropdownButton);
-        WebUI.waitForElementInVisible(groupsSearchInput);
-
+        // Groups là selectpicker multiple có ô search (xem WebUI.selectPickerMultiWithSearch)
+        WebUI.selectPickerMultiWithSearch("groups_in[]", groupName);
         return this;
     }
 

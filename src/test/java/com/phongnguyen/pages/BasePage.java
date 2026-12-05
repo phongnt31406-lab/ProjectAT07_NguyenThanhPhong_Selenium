@@ -38,10 +38,10 @@ public class BasePage {
         return new ProjectsPage();
     }
 
-    // @Step("Click menu Tasks")
-    // public TasksPage clickTasksMenu() {
-    // WebUI.clickElement(tasksMenu);
+    @Step("Click menu Tasks")
+    public TasksPage clickTasksMenu() {
+        WebUI.clickElement(tasksMenu);
 
-    // return new TasksPage();
-    // }
+        return new TasksPage();
+    }
 }

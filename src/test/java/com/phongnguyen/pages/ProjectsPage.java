@@ -1,6 +1,11 @@
 package com.phongnguyen.pages;
 
+import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.List;
+
 import org.openqa.selenium.By;
+import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebElement;
 
 import com.phongnguyen.frameworks.constants.ConfigData;
@@ -27,6 +32,14 @@ public class ProjectsPage extends BasePage {
     private By projectNameInput = By.id("name");
     // Customer (select#clientid) là selectpicker dạng ajax-search: option chỉ xuất hiện sau khi gõ từ khoá,
     // thao tác qua WebUI.selectPickerWithSearch("clientid", ...)
+    // Ô Rate hiển thị theo Billing Type: Fixed Rate -> Total Rate, Project Hours -> Rate Per Hour, Task Hours -> không có.
+    // Trang có 2 element cùng id="project_cost" (div bọc ngoài + input) nên ghi rõ thẻ input.
+    private By totalRateInput = By.cssSelector("input#project_cost");
+    private By ratePerHourInput = By.cssSelector("input#project_rate_per_hour");
+    private By estimatedHoursInput = By.id("estimated_hours");
+    // Members (selectpicker multiple). Trên trang chi tiết cũng có select cùng id (modal thêm thành viên)
+    // đang chọn sẵn danh sách thành viên hiện tại -> dùng chung để đọc Members.
+    private By membersSelect = By.id("project_members[]");
     private By startDateInput = By.id("start_date");
     private By deadlineInput = By.id("deadline");
     private By saveButton = By.cssSelector("button[type='submit'][data-form='#project_form']");
@@ -53,6 +66,10 @@ public class ProjectsPage extends BasePage {
     private By overviewStatusValue = By.cssSelector(".project-overview-status dd");
     private By overviewStartDateValue = By.cssSelector(".project-overview-start-date dd");
     private By overviewDeadlineValue = By.cssSelector(".project-overview-deadline dd");
+    // Total Rate / Rate Per Hour (tuỳ Billing Type), hiển thị kèm ký hiệu tiền, vd "$50.00"
+    private By overviewRateValue = By.cssSelector(".project-overview-amount dd");
+    private By overviewEstimatedHoursValue = By.cssSelector(".project-overview-estimated-hours dd");
+    private By overviewDescriptionValue = By.cssSelector(".project-overview-description dd");
 
     // ===== Action: trang danh sách =====
 
@@ -114,15 +131,53 @@ public class ProjectsPage extends BasePage {
     }
 
     /**
+     * Nhập Rate vào đúng ô đang hiển thị theo Billing Type: Total Rate (Fixed Rate) hoặc Rate Per Hour (Project Hours).
+     * Phải chọn Billing Type TRƯỚC khi gọi hàm này. Task Hours không có ô Rate.
+     */
+    @Step("Nhập Rate: {0}")
+    public ProjectsPage fillRate(String rate) {
+        By visibleRateInput = WebUI.getWebElement(totalRateInput).isDisplayed() ? totalRateInput : ratePerHourInput;
+        WebUI.setText(visibleRateInput, rate);
+        return this;
+    }
+
+    @Step("Nhập Estimated Hours: {0}")
+    public ProjectsPage fillEstimatedHours(String estimatedHours) {
+        WebUI.setText(estimatedHoursInput, estimatedHours);
+        return this;
+    }
+
+    /** Thêm 1 thành viên (giữ nguyên thành viên mặc định là user đang đăng nhập). */
+    @Step("Thêm Member: {0}")
+    public ProjectsPage addMember(String memberName) {
+        WebUI.selectPickerMultiWithSearch("project_members[]", memberName);
+        return this;
+    }
+
+    @Step("Thêm Tags: {0}")
+    public ProjectsPage addTags(List<String> tags) {
+        WebUI.addTagsToTagIt("tags", tags);
+        return this;
+    }
+
+    @Step("Nhập Description: {0}")
+    public ProjectsPage fillDescription(String description) {
+        WebUI.setTinyMceText("description", description);
+        return this;
+    }
+
+    /**
      * Nhập Start Date / Deadline theo định dạng ngày của hệ thống (demo đang dùng d-m-Y, vd "01-12-2026").
      * Gõ thẳng vào ô thay vì bấm trên lịch: setText() đã xoá giá trị mặc định (ngày hôm nay) trước khi gõ.
-     * Sau khi gõ, click vào ô Project Name để đóng popup lịch, tránh popup che các field bên dưới.
+     * Sau khi gõ: nhấn TAB để rời ô (popup lịch xdsoft đóng khi mất focus; phím ESC không đóng được),
+     * rồi chờ chắc chắn không còn popup nào che các field bên dưới (Status, Members...).
      */
     @Step("Nhập Start Date: {0}, Deadline: {1}")
     public ProjectsPage fillDates(String startDate, String deadline) {
         WebUI.setText(startDateInput, startDate);
         WebUI.setText(deadlineInput, deadline);
-        WebUI.clickElement(projectNameInput);
+        WebUI.getWebElement(deadlineInput).sendKeys(Keys.TAB);
+        WebUI.waitForDateTimePickerClosed(projectNameInput);
         return this;
     }
 
@@ -186,6 +241,11 @@ public class ProjectsPage extends BasePage {
         return WebUI.isLinkInDataTable(projectsTableId, projectName);
     }
 
+    /** Số project đang hiển thị trong bảng (trang hiện tại), 0 khi không có kết quả. Gọi sau searchProject(). */
+    public int getProjectResultCount() {
+        return WebUI.getDataTableRowCount(projectsTableId);
+    }
+
     /** Bảng Projects đang hiện ô "No matching records found" (không có kết quả). */
     public boolean isProjectTableEmpty() {
         return WebUI.isDataTableEmpty(projectsTableId);
@@ -216,5 +276,33 @@ public class ProjectsPage extends BasePage {
 
     public String getDeadlineOnView() {
         return WebUI.getElementText(overviewDeadlineValue).trim();
+    }
+
+    /**
+     * Giá trị SỐ của Total Rate / Rate Per Hour trên trang chi tiết.
+     * Trang hiển thị kèm ký hiệu tiền và phân cách hàng nghìn (vd "$1,250.00"), nên bỏ hết ký tự
+     * không phải số / dấu chấm để test so sánh theo giá trị, không phụ thuộc ký hiệu tiền tệ.
+     */
+    public BigDecimal getRateValueOnView() {
+        String text = WebUI.getElementText(overviewRateValue).replaceAll("[^0-9.]", "");
+        return new BigDecimal(text);
+    }
+
+    /** Estimated Hours trên trang chi tiết, hiển thị dạng giờ:phút, vd "40:00". */
+    public String getEstimatedHoursOnView() {
+        return WebUI.getElementText(overviewEstimatedHoursValue).trim();
+    }
+
+    public String getDescriptionOnView() {
+        return WebUI.getElementText(overviewDescriptionValue).trim();
+    }
+
+    public List<String> getTagsOnView() {
+        return WebUI.getTagItValues("tags");
+    }
+
+    /** Danh sách thành viên của project (đọc từ select Members ẩn trên trang chi tiết). */
+    public List<String> getMembersOnView() {
+        return Arrays.asList(WebUI.getSelectedOptionsText(membersSelect).split(", "));
     }
 }

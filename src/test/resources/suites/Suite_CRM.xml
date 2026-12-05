@@ -26,17 +26,17 @@
       </classes>
    </test>
 
+   <test name="Task Test" parallel="methods" thread-count="3">
+      <parameter name="browser" value="chrome" />
+      <classes>
+         <class name="com.phongnguyen.testcases.TasksTest" />
+      </classes>
+   </test>
+
    <!--  <test name="Dashboard Test" parallel="methods">
       <parameter name="browser" value="chrome" />
       <classes>
          <class name="com.anhtester.Bai36_AllureReport.testcases.DashboardTest" />
-      </classes>
-   </test>
-
-   <test name="Task Test" parallel="methods">
-      <parameter name="browser" value="chrome" />
-      <classes>
-         <class name="com.anhtester.Bai36_AllureReport.testcases.TasksTest" />
       </classes>
    </test>  -->
 </suite>
