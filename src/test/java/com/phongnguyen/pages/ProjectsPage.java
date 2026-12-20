@@ -9,6 +9,7 @@ import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebElement;
 
 import com.phongnguyen.frameworks.constants.ConfigData;
+import com.phongnguyen.frameworks.helpers.DataHelper;
 import com.phongnguyen.frameworks.keywords.WebUI;
 
 import io.qameta.allure.Step;
@@ -24,11 +25,13 @@ public class ProjectsPage extends BasePage {
     private String addNewProjectPageUrl = "/admin/projects/project";
 
     // ===== Trang danh sách Projects =====
-    private By projectsSummaryHeader = By.xpath("//span[normalize-space() = 'Projects Summary']");
+    // Bảng danh sách Projects - chỉ có ở trang danh sách, dùng để nhận biết đã vào trang.
+    // (Website đã bỏ tiêu đề "Projects Summary", thay bằng dãy nút lọc theo trạng thái.)
+    private By projectsTable = By.cssSelector("table#projects");
     private By newProjectButton = By.xpath("//a[normalize-space()='New Project']");
 
     // ===== Form Add New Project =====
-    private By addNewProjectHeader = By.xpath("//h4[normalize-space()='Add new project']");
+    private By addNewProjectHeader = By.xpath("//h4[normalize-space()='Add New Project']");
     private By projectNameInput = By.id("name");
     // Customer (select#clientid) là selectpicker dạng ajax-search: option chỉ xuất hiện sau khi gõ từ khoá,
     // thao tác qua WebUI.selectPickerWithSearch("clientid", ...)
@@ -47,6 +50,13 @@ public class ProjectsPage extends BasePage {
     // ===== Form Edit Project (/admin/projects/project/{id}) - dùng chung các field với form Add =====
     private By editProjectHeader = By.xpath("//h4[normalize-space()='Edit Project']");
 
+    // Customer đang chọn trên form (select gốc bị selectpicker ẩn đi)
+    private By customerSelect = By.id("clientid");
+
+    // ===== Trang chi tiết Project: nút New Task ở góc phải =====
+    // Gọi new_task_from_relation(..., 'project', {id}): mở modal Add New Task với Related To = project này
+    private By newTaskButton = By.cssSelector("a[onclick*='new_task_from_relation']");
+
     // ===== Trang chi tiết Project: menu "More" ở góc phải (Pin / Edit / Copy / Delete Project...) =====
     // Nút "More" không có attribute riêng, nên xác định qua menu ul.project-actions đứng ngay sau nó
     private By moreActionsButton = By
@@ -62,6 +72,7 @@ public class ProjectsPage extends BasePage {
     // Tên project nằm trong h3 bị ẩn (class "hide"), nên đọc textContent thay vì getText()
     private By projectNameHeading = By.cssSelector("h3.project-name");
     private By overviewCustomerValue = By.cssSelector(".project-overview-customer dd");
+    private By overviewCustomerLink = By.cssSelector(".project-overview-customer dd a");
     private By overviewBillingTypeValue = By.cssSelector(".project-overview-billing dd");
     private By overviewStatusValue = By.cssSelector(".project-overview-status dd");
     private By overviewStartDateValue = By.cssSelector(".project-overview-start-date dd");
@@ -70,6 +81,9 @@ public class ProjectsPage extends BasePage {
     private By overviewRateValue = By.cssSelector(".project-overview-amount dd");
     private By overviewEstimatedHoursValue = By.cssSelector(".project-overview-estimated-hours dd");
     private By overviewDescriptionValue = By.cssSelector(".project-overview-description dd");
+    // Tags hiển thị dạng nhãn: <div class="tags-labels"><span class="label label-tag"><span class="tag">AT07</span>...
+    // Project không có tags thì khối này không được render (danh sách rỗng).
+    private By overviewTagItems = By.cssSelector(".project-overview-tags .tags-labels span.tag");
 
     // ===== Action: trang danh sách =====
 
@@ -77,7 +91,7 @@ public class ProjectsPage extends BasePage {
     public ProjectsPage openProjectPage() {
         WebUI.openURL(ConfigData.BASE_URL + projectPageUrl);
         WebUI.waitForPageLoaded();
-        WebUI.waitForElementVisible(projectsSummaryHeader);
+        WebUI.waitForElementVisible(projectsTable);
         return this;
     }
 
@@ -93,6 +107,15 @@ public class ProjectsPage extends BasePage {
         WebUI.clickElement(newProjectButton);
         WebUI.waitForPageLoaded();
         WebUI.waitForElementVisible(addNewProjectHeader);
+        return this;
+    }
+
+    @Step("Chờ form Add New Project hiển thị")
+    public ProjectsPage waitForAddNewProjectPage() {
+        WebUI.waitForCurrentURLContains(addNewProjectPageUrl);
+        WebUI.waitForPageLoaded();
+        WebUI.waitForElementVisible(addNewProjectHeader);
+        WebUI.waitForElementVisible(projectNameInput);
         return this;
     }
 
@@ -219,6 +242,20 @@ public class ProjectsPage extends BasePage {
         return this;
     }
 
+    /** Trên trang chi tiết Project: bấm New Task, mở modal Add New Task đã chọn sẵn Related To = project này. */
+    @Step("Bấm New Task trên trang chi tiết Project")
+    public TasksPage clickNewTaskOnProject() {
+        WebUI.clickElement(newTaskButton);
+        return new TasksPage().waitForAddTaskModal();
+    }
+
+    /** Từ trang chi tiết Project, mở trang Profile của Customer sở hữu project (link ở khối Overview). */
+    @Step("Mở trang Profile của Customer từ khối Overview của Project")
+    public CustomersPage openCustomerOfProject() {
+        WebUI.openURL(WebUI.getElementAttribute(overviewCustomerLink, "href"));
+        return new CustomersPage().waitForCustomerProfilePage();
+    }
+
     /** Gõ từ khoá vào ô Search của bảng Projects và CHỜ bảng lọc xong (xem WebUI.searchDataTable). */
     @Step("Search project: {0}")
     public ProjectsPage searchProject(String keyword) {
@@ -258,6 +295,11 @@ public class ProjectsPage extends BasePage {
         return name == null ? "" : name.toString().trim();
     }
 
+    /** Customer đang được chọn trên form Add/Edit Project. */
+    public String getSelectedCustomerOnForm() {
+        return WebUI.getSelectedOptionsText(customerSelect);
+    }
+
     public String getCustomerOnView() {
         return WebUI.getElementText(overviewCustomerValue).trim();
     }
@@ -280,12 +322,11 @@ public class ProjectsPage extends BasePage {
 
     /**
      * Giá trị SỐ của Total Rate / Rate Per Hour trên trang chi tiết.
-     * Trang hiển thị kèm ký hiệu tiền và phân cách hàng nghìn (vd "$1,250.00"), nên bỏ hết ký tự
-     * không phải số / dấu chấm để test so sánh theo giá trị, không phụ thuộc ký hiệu tiền tệ.
+     * Trang hiển thị theo định dạng tiền tệ của customer (vd USD "$1,250.00", EUR "€45,00"),
+     * nên parse bằng DataHelper.parseAmount để test so sánh theo giá trị, không phụ thuộc loại tiền.
      */
     public BigDecimal getRateValueOnView() {
-        String text = WebUI.getElementText(overviewRateValue).replaceAll("[^0-9.]", "");
-        return new BigDecimal(text);
+        return DataHelper.parseAmount(WebUI.getElementText(overviewRateValue));
     }
 
     /** Estimated Hours trên trang chi tiết, hiển thị dạng giờ:phút, vd "40:00". */
@@ -297,8 +338,9 @@ public class ProjectsPage extends BasePage {
         return WebUI.getElementText(overviewDescriptionValue).trim();
     }
 
+    /** Danh sách tags trong khối Overview của trang chi tiết, theo thứ tự hiển thị. */
     public List<String> getTagsOnView() {
-        return WebUI.getTagItValues("tags");
+        return WebUI.getWebElements(overviewTagItems).stream().map(tag -> tag.getText().trim()).toList();
     }
 
     /** Danh sách thành viên của project (đọc từ select Members ẩn trên trang chi tiết). */

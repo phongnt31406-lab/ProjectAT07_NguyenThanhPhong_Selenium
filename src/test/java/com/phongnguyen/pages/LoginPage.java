@@ -7,6 +7,8 @@ import org.openqa.selenium.By;
 import com.phongnguyen.frameworks.constants.ConfigData;
 import com.phongnguyen.frameworks.keywords.WebUI;
 
+import io.qameta.allure.Step;
+
 /**
  * Page Object cho trang Login.
  * Chỉ chứa locator, hành động và hàm lấy dữ liệu (getter) - KHÔNG assert.
@@ -34,11 +36,13 @@ public class LoginPage extends BasePage {
 
     // ===== Action =====
 
+    @Step("Mở trang Login")
     public void openLoginPage() {
         WebUI.openURL(LOGIN_URL);
         WebUI.waitForPageLoaded();
     }
 
+    @Step("Đăng nhập với email: {0}")
     public DashboardPage loginCRM(String email, String password) {
         setEmail(email);
         setPassword(password);

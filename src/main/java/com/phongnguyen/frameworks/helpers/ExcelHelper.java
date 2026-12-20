@@ -2,9 +2,12 @@ package com.phongnguyen.frameworks.helpers;
 
 import java.awt.Color;
 import java.io.*;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.poi.ss.usermodel.*;
@@ -176,6 +179,55 @@ public class ExcelHelper {
         style.setFont(font);
 
         return style;
+    }
+
+    /**
+     * Đọc toàn bộ sheet thành danh sách dòng, mỗi dòng là Map: key = tên cột ở dòng header, value = giá trị ô
+     * dạng chuỗi đúng như hiển thị trong Excel (DataFormatter: "0312345678" không bị thành 3.12345678E8).
+     * Bỏ qua dòng trống hoàn toàn. Không dùng field của instance nên gọi song song từ nhiều luồng vẫn an toàn.
+     *
+     * @throws IllegalArgumentException nếu không có file hoặc không có sheet
+     */
+    public static List<Map<String, String>> readSheetAsMaps(String excelPath, String sheetName) {
+        File file = new File(excelPath);
+        if (!file.isAbsolute()) {
+            file = new File(SystemHelper.getCurrentDir() + excelPath);
+        }
+        if (!file.exists()) {
+            throw new IllegalArgumentException("Không tìm thấy file Excel: " + file.getPath());
+        }
+        DataFormatter formatter = new DataFormatter();
+        List<Map<String, String>> rows = new ArrayList<>();
+        try (FileInputStream in = new FileInputStream(file); Workbook workbook = WorkbookFactory.create(in)) {
+            Sheet sheet = workbook.getSheet(sheetName);
+            if (sheet == null) {
+                throw new IllegalArgumentException("Không có sheet '" + sheetName + "' trong file " + file.getName());
+            }
+            Row header = sheet.getRow(0);
+            for (int r = 1; r <= sheet.getLastRowNum(); r++) {
+                Row row = sheet.getRow(r);
+                if (row == null) {
+                    continue;
+                }
+                Map<String, String> data = new LinkedHashMap<>();
+                boolean hasValue = false;
+                for (int c = 0; c < header.getLastCellNum(); c++) {
+                    String key = formatter.formatCellValue(header.getCell(c)).trim();
+                    if (key.isEmpty()) {
+                        continue;
+                    }
+                    String value = formatter.formatCellValue(row.getCell(c));
+                    hasValue |= !value.isEmpty();
+                    data.put(key, value);
+                }
+                if (hasValue) {
+                    rows.add(data);
+                }
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("Đọc file Excel thất bại: " + file.getPath(), e);
+        }
+        return rows;
     }
 
     public Object[][] getExcelData(String filePath, String sheetName) {

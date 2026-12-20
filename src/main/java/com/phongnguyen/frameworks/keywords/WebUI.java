@@ -44,6 +44,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testng.Assert;
 
+import com.phongnguyen.frameworks.constants.ConfigData;
 import com.phongnguyen.frameworks.drivers.DriverManager;
 import com.phongnguyen.frameworks.utils.LogUtils;
 
@@ -51,12 +52,15 @@ public class WebUI {
 
     private static final Logger log = LoggerFactory.getLogger(WebUI.class);
 
-    private static int EXPLICIT_WAIT_TIMEOUT = 10;
-    private static int PAGE_LOAD_TIMEOUT = 20;
+    // Đọc từ config.properties (EXPLICIT_WAIT_TIMEOUT / PAGE_LOAD_TIMEOUT)
+    private static int EXPLICIT_WAIT_TIMEOUT = ConfigData.EXPLICIT_WAIT_TIMEOUT;
+    private static int PAGE_LOAD_TIMEOUT = ConfigData.PAGE_LOAD_TIMEOUT;
     private static int RETRY_TIMEOUT = 15;
     private static int RETRY_POLLING_MILLIS = 500;
     // Thời gian chờ kết quả cho MỖI lần gõ từ khoá vào ô search ajax
-    private static int SEARCH_TIMEOUT = 5;
+    // (AJAX_SEARCH_TIMEOUT trong config). Server chậm mà đặt quá ngắn thì lần retry xoá ô search và bắn request mới,
+    // request cũ chưa kịp về đã bị bỏ -> càng chậm hơn.
+    private static int SEARCH_TIMEOUT = ConfigData.AJAX_SEARCH_TIMEOUT;
 
     // Retry - Thao tác với thành phần giao diện tự vẽ lại DOM (Datatable, modal...)
 
@@ -153,6 +157,10 @@ public class WebUI {
     /**
      * Chỉ bấm mở dropdown khi ô search đang không hiển thị.
      * Bấm khi dropdown đang mở sẽ làm nó đóng lại, nên phải kiểm tra trước.
+     * <p>
+     * Trước khi mở, cuộn nút ra GIỮA màn hình (cuộn tức thì, không smooth): bootstrap-select tính chiều cao
+     * danh sách option theo khoảng trống còn lại của viewport. Nút nằm sát mép dưới thì danh sách bị co gần
+     * bằng 0, option bị khung cắt mất nên Selenium coi là không hiển thị dù vẫn có trong DOM.
      */
     private static void openDropdownIfClosed(By buttonDropdown, By searchBox) {
         boolean isOpened = false;
@@ -163,6 +171,7 @@ public class WebUI {
         }
 
         if (!isOpened) {
+            executeJS("arguments[0].scrollIntoView({block: 'center'});", getWebElement(buttonDropdown));
             clickElement(buttonDropdown);
             waitForElementVisible(searchBox);
         }
@@ -658,8 +667,9 @@ public class WebUI {
     }
 
 
+    /** Ghi log qua Log4j2: ra console + file log chung + file log riêng của test (xem log4j2.properties). */
     public static void logConsole(Object message) {
-        System.out.println(message);
+        LogUtils.info(String.valueOf(message));
     }
 
     public static WebElement getWebElement(By by) {

@@ -17,6 +17,9 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <maven.compiler.source>17</maven.compiler.source>
     <maven.compiler.target>17</maven.compiler.target>
+    <aspectj.version>1.9.25.1</aspectj.version>
+    <!-- Suite mặc định. Chạy suite khác: mvn clean test -DsuiteXmlFile=src/test/resources/suites/Suite_E2E.xml -->
+    <suiteXmlFile>src/test/resources/suites/Suite_CRM.xml</suiteXmlFile>
   </properties>
 
   <dependencies>
@@ -110,7 +113,7 @@
     <dependency>
       <groupId>org.aspectj</groupId>
       <artifactId>aspectjweaver</artifactId>
-      <version>1.9.25.1</version>
+      <version>${aspectj.version}</version>
     </dependency>
     <!--  https://mvnrepository.com/artifact/org.projectlombok/lombok  -->
     <dependency>
@@ -129,10 +132,10 @@
         <version>3.5.6</version>
         <configuration>
           <suiteXmlFiles>
-            <suiteXmlFile>src\test\resources\suites\Suite_CRM.xml</suiteXmlFile>
+            <suiteXmlFile>${suiteXmlFile}</suiteXmlFile>
           </suiteXmlFiles>
           <argLine>
-            -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/1.9.25.1/aspectjweaver-1.9.25.1.jar" </argLine>
+            -javaagent:"${settings.localRepository}/org/aspectj/aspectjweaver/${aspectj.version}/aspectjweaver-${aspectj.version}.jar" </argLine>
           <testFailureIgnore>true</testFailureIgnore>
           <systemPropertyVariables>
             <!-- Đường dẫn xuất ra data cho Allure report -->

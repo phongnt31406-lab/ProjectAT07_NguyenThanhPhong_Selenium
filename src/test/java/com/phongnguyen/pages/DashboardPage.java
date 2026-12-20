@@ -1,10 +1,11 @@
 package com.phongnguyen.pages;
 
 import org.openqa.selenium.By;
-import org.openqa.selenium.WebDriver;
 
 import com.phongnguyen.frameworks.constants.ConfigData;
 import com.phongnguyen.frameworks.keywords.WebUI;
+
+import io.qameta.allure.Step;
 
 /**
  * Page Object cho trang Dashboard.
@@ -17,6 +18,17 @@ public class DashboardPage extends BasePage {
 
     // Khai báo các element dạng đối tượng By (phương thức tìm kiếm)
     private By dashboardMenuItem = By.xpath("//li[contains(@class,'menu-item-dashboard')]");
+
+    /**
+     * Chờ đăng nhập xong và vào hẳn Dashboard. Phải chờ trước khi mở URL khác: nếu request login chưa xong,
+     * redirect của nó sẽ ghi đè trang vừa mở.
+     */
+    @Step("Chờ trang Dashboard hiển thị")
+    public DashboardPage waitForDashboardPage() {
+        WebUI.waitForElementVisible(dashboardMenuItem);
+        WebUI.waitForCurrentURLMatches(".*/admin/?$");
+        return this;
+    }
 
     // ===== Lấy dữ liệu (getter) cho test assert =====
 

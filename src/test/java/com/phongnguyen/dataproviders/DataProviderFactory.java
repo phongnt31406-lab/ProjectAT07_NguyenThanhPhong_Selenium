@@ -1,13 +1,21 @@
 package com.phongnguyen.dataproviders;
 
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Hashtable;
+import java.util.List;
+import java.util.Map;
 
 import org.testng.SkipException;
 import org.testng.annotations.DataProvider;
 
 import com.phongnguyen.frameworks.constants.ConfigData;
 import com.phongnguyen.frameworks.helpers.ExcelHelper;
+import com.phongnguyen.models.customers.CustomerData;
+import com.phongnguyen.models.e2e.E2EScenario;
+import com.phongnguyen.models.projects.ProjectData;
+import com.phongnguyen.models.tasks.TaskData;
 
 public class DataProviderFactory {
     @DataProvider(name = "data_provider_01")
@@ -97,19 +105,95 @@ public class DataProviderFactory {
         return getDataByTestCaseName("Login", method);
     }
 
+    /**
+     * Sheet "Customers": dòng có TEST_CASE_NAME trùng tên method test, trả về dạng model CustomerData
+     * (Company / Group đã được sinh duy nhất cho lần chạy này).
+     */
     @DataProvider(name = "data_customers")
     public Object[][] dataCustomers(Method method) {
-        return getDataByTestCaseName("Customers", method);
+        return new Object[][] { { CustomerData.fromExcel(findRowByTestCaseName("Customers", method)) } };
     }
 
+    /**
+     * Sheet "Projects": dòng có TEST_CASE_NAME trùng tên method test, trả về dạng model ProjectData
+     * (tên project đã được sinh duy nhất cho lần chạy này).
+     */
     @DataProvider(name = "data_projects")
     public Object[][] dataProjects(Method method) {
-        return getDataByTestCaseName("Projects", method);
+        return new Object[][] { { ProjectData.fromExcel(findRowByTestCaseName("Projects", method)) } };
     }
 
+    /**
+     * Sheet "Tasks": dòng có TEST_CASE_NAME trùng tên method test, trả về dạng model TaskData
+     * (subject đã được sinh duy nhất, ngày tương đối đã quy ra ngày thật cho lần chạy này).
+     */
     @DataProvider(name = "data_tasks")
     public Object[][] dataTasks(Method method) {
-        return getDataByTestCaseName("Tasks", method);
+        return new Object[][] { { TaskData.fromExcel(findRowByTestCaseName("Tasks", method)) } };
+    }
+
+    // ===== E2E: Customer > Project > Task =====
+
+    /**
+     * Mỗi dòng RUN = Y của sheet "Scenario" là 1 luồng E2E độc lập. Dữ liệu từng đối tượng nằm ở sheet riêng
+     * (Customer / Project / Task) của file EXCEL_PATH_E2E_DATA, nối với nhau qua cột TC_ID.
+     * parallel = true: các luồng E2E chạy song song (số luồng = DATAPROVIDER_THREAD_COUNT, số trình duyệt
+     * bị chặn bởi MAX_BROWSERS). Dữ liệu cần duy nhất (tên customer/project/task) được sinh mới cho từng luồng.
+     *
+     * @return mỗi phần tử: { E2EScenario, CustomerData, ProjectData, TaskData }
+     */
+    @DataProvider(name = "data_e2e", parallel = true)
+    public Object[][] dataE2E() {
+        String file = ConfigData.EXCEL_PATH_E2E_DATA;
+        Map<String, Map<String, String>> customers = indexByTcId(ExcelHelper.readSheetAsMaps(file, "Customer"));
+        Map<String, Map<String, String>> projects = indexByTcId(ExcelHelper.readSheetAsMaps(file, "Project"));
+        Map<String, Map<String, String>> tasks = indexByTcId(ExcelHelper.readSheetAsMaps(file, "Task"));
+
+        List<Object[]> data = new ArrayList<>();
+        for (Map<String, String> scenarioRow : ExcelHelper.readSheetAsMaps(file, "Scenario")) {
+            if (!"Y".equalsIgnoreCase(scenarioRow.get("RUN"))) {
+                continue;
+            }
+            String tcId = scenarioRow.get("TC_ID");
+            data.add(new Object[] {
+                    E2EScenario.fromExcel(scenarioRow),
+                    CustomerData.fromExcel(requireRow(customers, tcId, "Customer")),
+                    ProjectData.fromExcel(requireRow(projects, tcId, "Project")),
+                    TaskData.fromExcel(requireRow(tasks, tcId, "Task")) });
+        }
+        if (data.isEmpty()) {
+            throw new SkipException("Không có scenario nào RUN = Y trong sheet 'Scenario' của file " + file);
+        }
+        return data.toArray(new Object[0][]);
+    }
+
+    private static Map<String, Map<String, String>> indexByTcId(List<Map<String, String>> rows) {
+        Map<String, Map<String, String>> index = new HashMap<>();
+        rows.forEach(row -> index.put(row.get("TC_ID"), row));
+        return index;
+    }
+
+    private static Map<String, String> requireRow(Map<String, Map<String, String>> index, String tcId,
+            String sheetName) {
+        Map<String, String> row = index.get(tcId);
+        if (row == null) {
+            throw new IllegalStateException("Sheet '" + sheetName + "' thiếu dữ liệu cho TC_ID = " + tcId);
+        }
+        return row;
+    }
+
+    /**
+     * Dòng có TEST_CASE_NAME trùng tên method test trong sheet của file EXCEL_PATH_CRM_DATA, dạng Map
+     * tên cột -> giá trị, để chuyển thành model. Đọc bằng ExcelHelper.readSheetAsMaps (static, không giữ
+     * trạng thái) nên an toàn khi chạy song song.
+     */
+    private static Map<String, String> findRowByTestCaseName(String sheetName, Method method) {
+        String testCaseName = method.getName();
+        return ExcelHelper.readSheetAsMaps(ConfigData.EXCEL_PATH_CRM_DATA, sheetName).stream()
+                .filter(row -> testCaseName.equals(row.get("TEST_CASE_NAME")))
+                .findFirst()
+                .orElseThrow(() -> new SkipException(
+                        "Không tìm thấy data trong sheet '" + sheetName + "' cho test case: " + testCaseName));
     }
 
     /**

@@ -1,10 +1,14 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
 <!--
-   Giới hạn tối đa 3 luồng (3 trình duyệt cùng lúc) cho máy cấu hình yếu:
-   - parallel="none" ở suite: các <test> chạy LẦN LƯỢT, không chồng lên nhau.
-   - parallel="methods" + thread-count="3" ở từng <test>: tối đa 3 test case của <test> đó chạy song song.
-   - data-provider-thread-count="3": DataProvider có parallel=true cũng không vượt quá 3 luồng (mặc định là 10).
+   Suite toàn bộ project, chạy SONG SONG 2 tầng:
+   - parallel="tests" ở suite: các <test> (module) chạy cùng lúc.
+   - parallel="methods" ở từng <test>: các test case trong module chạy cùng lúc.
+   - data-provider-thread-count: DataProvider(parallel = true) - vd các scenario E2E.
+   Giá trị trong file này chỉ là mặc định: SuiteListener áp lại theo PARALLEL_MODE / THREAD_COUNT /
+   DATAPROVIDER_THREAD_COUNT trong config.properties (hoặc -DPARALLEL_MODE=... khi chạy Maven).
+   Dù có bao nhiêu luồng, số trình duyệt mở cùng lúc luôn <= MAX_BROWSERS (BrowserSlots) để máy yếu không bị quá tải.
 -->
-<suite name="Suite CRM smoke" parallel="none" thread-count="3" data-provider-thread-count="3">
+<suite name="Suite CRM" parallel="tests" thread-count="3" data-provider-thread-count="3">
    <test name="Login Test" parallel="methods" thread-count="3">
       <parameter name="browser" value="chrome" />
       <classes>
@@ -33,10 +37,10 @@
       </classes>
    </test>
 
-   <!--  <test name="Dashboard Test" parallel="methods">
+   <test name="E2E Customer - Project - Task" parallel="methods" thread-count="3">
       <parameter name="browser" value="chrome" />
       <classes>
-         <class name="com.anhtester.Bai36_AllureReport.testcases.DashboardTest" />
+         <class name="com.phongnguyen.testcases.E2ECustomerProjectTaskTest" />
       </classes>
-   </test>  -->
+   </test>
 </suite>

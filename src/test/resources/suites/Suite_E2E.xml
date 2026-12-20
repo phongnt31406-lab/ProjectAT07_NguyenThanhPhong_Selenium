@@ -1,0 +1,16 @@
+<!DOCTYPE suite SYSTEM "https://testng.org/testng-1.0.dtd">
+<!--
+   Suite E2E: Login Admin > Add Customer > Add Project > Add Task.
+   Mỗi scenario RUN = Y trong sheet "Scenario" (E2E_CustomerProjectTask.xlsx) là 1 luồng, chạy song song qua
+   DataProvider(parallel = true). Giá trị parallel / thread-count dưới đây chỉ là mặc định: SuiteListener áp lại
+   theo PARALLEL_MODE / THREAD_COUNT / DATAPROVIDER_THREAD_COUNT trong config.properties (hoặc -D khi chạy).
+   Chạy: mvn clean test -DsuiteXmlFile=src/test/resources/suites/Suite_E2E.xml
+-->
+<suite name="Suite CRM E2E" parallel="tests" thread-count="3" data-provider-thread-count="3">
+   <test name="E2E Customer - Project - Task">
+      <parameter name="browser" value="chrome" />
+      <classes>
+         <class name="com.phongnguyen.testcases.E2ECustomerProjectTaskTest" />
+      </classes>
+   </test>
+</suite>

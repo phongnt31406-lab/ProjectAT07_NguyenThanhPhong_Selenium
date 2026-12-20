@@ -13,17 +13,15 @@ public class CustomersPage extends BasePage {
     private String customersPageUrl = "/admin/clients";
     private String addNewCustomerPageUrl = "/admin/clients/client";
 
-    private By customersSummaryHeader = By.xpath("//h4[normalize-space()='Customers Summary']");
+    // Khối thống kê (Total / Active / Inactive Customers...) - chỉ có ở trang DANH SÁCH Customers, không có ở
+    // trang Add New / Profile, nên dùng để nhận biết đã về trang danh sách.
+    // (Website đã bỏ tiêu đề "Customers Summary", tiêu đề hiện chỉ còn "Customers".)
+    private By customersSummary = By.cssSelector("div.customers-summary");
     private By newCustomerButton = By
             .xpath("//a[contains(@href,'/admin/clients/client') and contains(normalize-space(),'New Customer')]");
-    private By customersTable = By.xpath("//table[@id='clients' and contains(@class,'dataTable')]");
     // id của DataTable danh sách Customers. Ô search / dòng / ô rỗng do WebUI.searchDataTable... tự dựng theo id.
     // LƯU Ý: trang có 2 element cùng id="clients" (bảng + 1 element ẩn khác), WebUI đã ghi rõ thẻ "table#clients".
     private String customersTableId = "clients";
-    private By customersTableBody = By.cssSelector("table#clients tbody");
-    // Lớp phủ "Processing..." của Datatable, hiện lên trong lúc bảng đang chờ dữ
-    // liệu ajax về
-    private By customersTableProcessing = By.cssSelector("#clients_processing");
 
     private By customerDetailsTab = By.cssSelector("a[href='#contact_info']");
     private By billingAndShippingTab = By.cssSelector("a[href='#billing_and_shipping']");
@@ -80,7 +78,6 @@ public class CustomersPage extends BasePage {
     private By shippingCountrySelect = By.id("shipping_country");
     private By copyBillingAddressLink = By.cssSelector("a.customer-copy-billing-address");
 
-    private By saveAndCreateContactButton = By.cssSelector("button.save-and-add-contact.customer-form-submiter");
     private By saveButton = By.cssSelector("button.only-save.customer-form-submiter");
     private By customerProfileHeader = By.xpath("//h4[@class = 'customer-profile-group-heading']");
     // Menu mũi tên cạnh tên customer trên header trang Profile.
@@ -92,12 +89,19 @@ public class CustomersPage extends BasePage {
     private By deleteCustomerLink = By
             .cssSelector("#wrapper.customer_profile h4 .btn-group .dropdown-menu a[href*='/admin/clients/delete/']");
 
+    // ===== Trang Profile: menu bên trái > Projects (/admin/clients/client/{id}?group=projects) =====
+    private By customerProjectsMenu = By.cssSelector("li.customer_tab_projects a");
+    // Bảng project của riêng customer này (DataTable id="projects")
+    private By customerProjectsTable = By.cssSelector("table#projects");
+    // Nút New Project trong tab Projects: mở form Add New Project với Customer đã chọn sẵn
+    private By newProjectForCustomerButton = By.cssSelector("a[href*='/admin/projects/project?customer_id=']");
+
     // Action
     @Step("Open customer page")
     public CustomersPage openCustomerPage() {
         WebUI.openURL(ConfigData.BASE_URL + customersPageUrl);
         WebUI.waitForPageLoaded();
-        WebUI.waitForElementVisible(customersSummaryHeader);
+        WebUI.waitForElementVisible(customersSummary);
         return this;
     }
 
@@ -389,11 +393,11 @@ public class CustomersPage extends BasePage {
      * Chờ về tới trang DANH SÁCH Customers (vd sau khi xoá, web tự chuyển về đây).
      * Không dùng verifyNavigateToCustomerPage() cho việc này: nó chỉ chờ URL chứa "/admin/clients",
      * mà URL trang Profile "/admin/clients/client/123" đã chứa sẵn chuỗi đó nên qua ngay khi trang chưa chuyển.
-     * Header "Customers Summary" thì chỉ có ở trang danh sách.
+     * Khối thống kê "customers-summary" thì chỉ có ở trang danh sách.
      */
     @Step("Chờ trang danh sách Customers hiển thị")
     public CustomersPage waitForCustomerListPage() {
-        WebUI.waitForElementVisible(customersSummaryHeader);
+        WebUI.waitForElementVisible(customersSummary);
         WebUI.waitForPageLoaded();
         return this;
     }
@@ -538,6 +542,23 @@ public class CustomersPage extends BasePage {
         WebUI.waitForElementVisible(companyInput);
 
         return this;
+    }
+
+    /** Trên trang Profile: bấm menu Projects bên trái, chờ bảng project của customer hiển thị. */
+    @Step("Mở tab Projects trên trang Profile của Customer")
+    public CustomersPage openProjectsTab() {
+        WebUI.clickElement(customerProjectsMenu);
+        WebUI.waitForCurrentURLContains("group=projects");
+        WebUI.waitForPageLoaded();
+        WebUI.waitForElementVisible(customerProjectsTable);
+        return this;
+    }
+
+    /** Trong tab Projects của Profile: bấm New Project, mở form Add New Project đã chọn sẵn customer này. */
+    @Step("Bấm New Project trong tab Projects của Customer")
+    public ProjectsPage clickNewProjectForCustomer() {
+        WebUI.clickElement(newProjectForCustomerButton);
+        return new ProjectsPage().waitForAddNewProjectPage();
     }
 
 }

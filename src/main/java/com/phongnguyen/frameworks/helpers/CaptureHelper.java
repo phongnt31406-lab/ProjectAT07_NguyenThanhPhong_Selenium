@@ -20,6 +20,8 @@ import java.awt.Toolkit;
 import java.io.File;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
 
 import org.monte.media.Format;
@@ -33,7 +35,14 @@ import org.openqa.selenium.io.FileHandler;
 
 import com.phongnguyen.frameworks.constants.ConfigData;
 import com.phongnguyen.frameworks.drivers.DriverManager;
+import com.phongnguyen.frameworks.utils.LogUtils;
 
+/**
+ * Chụp screenshot ra file, và quay video TOÀN MÀN HÌNH DESKTOP bằng Monte (startRecord/stopRecord).
+ * <p>
+ * Quay desktop chỉ hợp khi chạy tuần tự, có giao diện: chạy song song thì các trình duyệt chồng lên nhau trong
+ * cùng 1 video, headless thì video đen. Framework dùng VideoRecorder (quay theo từng driver) thay thế.
+ */
 public class CaptureHelper extends ScreenRecorder {
 
     // Record with Monte Media library
@@ -98,28 +107,32 @@ public class CaptureHelper extends ScreenRecorder {
         }
     }
 
-    // Tạo format ngày giờ để xíu gắn dô cái name của screenshot hoặc record video
-    // không bị trùng tên (không bị ghi đè file)
-    private static SimpleDateFormat dateFormat = new SimpleDateFormat("dd-MM-yyyy HH-mm-ss");
+    // DateTimeFormatter thread-safe (SimpleDateFormat static thì KHÔNG an toàn khi chạy song song).
+    // Có cả mili-giây để 2 luồng chụp cùng giây không ghi đè file của nhau.
+    private static final DateTimeFormatter SCREENSHOT_TIME_FORMAT = DateTimeFormatter
+            .ofPattern("dd-MM-yyyy HH-mm-ss-SSS");
 
-    public static void captureScreenshot(String screenshotName) {
+    /**
+     * Chụp trình duyệt của luồng hiện tại, lưu vào SCREENSHOT_PATH.
+     *
+     * @return file ảnh đã lưu, hoặc null nếu không chụp được
+     */
+    public static File captureScreenshot(String screenshotName) {
+        if (DriverManager.getDriver() == null) {
+            return null;
+        }
         try {
-            // Tạo tham chiếu đối tượng của TakesScreenshot với dirver hiện tại
-            TakesScreenshot ts = (TakesScreenshot) DriverManager.getDriver();
-            // Gọi hàm getScreenshotAs để chuyển hóa hình ảnh về dạng FILE
-            File source = ts.getScreenshotAs(OutputType.FILE);
-            // Kiểm tra folder nếu không tồn tại thì tạo folder
+            File source = ((TakesScreenshot) DriverManager.getDriver()).getScreenshotAs(OutputType.FILE);
             File theDir = new File(SystemHelper.getCurrentDir() + ConfigData.SCREENSHOT_PATH);
-            if (!theDir.exists()) {
-                theDir.mkdirs();
-            }
-            // Chổ này đặt tên thì truyền biến "screenName" gán cho tên File chụp màn hình
-            FileHandler.copy(source, new File(SystemHelper.getCurrentDir() + ConfigData.SCREENSHOT_PATH + File.separator
-                    + screenshotName + "_" + dateFormat.format(new Date()) + ".png"));
-            System.out.println("Screenshot taken: " + screenshotName);
-            System.out.println("Screenshot taken current URL: " + DriverManager.getDriver().getCurrentUrl());
+            theDir.mkdirs();
+            File target = new File(theDir,
+                    screenshotName + "_" + LocalDateTime.now().format(SCREENSHOT_TIME_FORMAT) + ".png");
+            FileHandler.copy(source, target);
+            LogUtils.info("📸 Screenshot: " + target.getPath() + " | URL: " + DriverManager.getDriver().getCurrentUrl());
+            return target;
         } catch (Exception e) {
-            System.out.println("Exception while taking screenshot: " + e.getMessage());
+            LogUtils.warn("Không chụp được screenshot '" + screenshotName + "': " + e.getMessage());
+            return null;
         }
     }
 

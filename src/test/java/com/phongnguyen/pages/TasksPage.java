@@ -8,6 +8,7 @@ import org.openqa.selenium.Keys;
 import org.openqa.selenium.WebElement;
 
 import com.phongnguyen.frameworks.constants.ConfigData;
+import com.phongnguyen.frameworks.helpers.DataHelper;
 import com.phongnguyen.frameworks.keywords.WebUI;
 
 import io.qameta.allure.Step;
@@ -26,23 +27,33 @@ public class TasksPage extends BasePage {
     private String tasksPageUrl = "/admin/tasks";
 
     // ===== Trang danh sách Tasks =====
-    private By tasksSummaryHeader = By.xpath("//span[normalize-space()='Tasks Summary']");
+    // Bảng danh sách Tasks - chỉ có ở trang danh sách, dùng để nhận biết đã vào trang.
+    // (Website đã bỏ tiêu đề "Tasks Summary". Trang có 2 element cùng id="tasks" nên ghi rõ thẻ table.)
+    private By tasksTable = By.cssSelector("table#tasks");
     private By newTaskButton = By.xpath("//a[normalize-space()='New Task']");
-    private By taskSummaryHeader = By.xpath("//span[normalize-space()='Tasks Summary']");
 
-    // ===== Modal "Add new task" (#_task_modal) =====
-    private By addTaskModalTitle = By.xpath("//div[@id='_task_modal']//h4[normalize-space()='Add new task']");
+    // ===== Modal "Add New Task" (#_task_modal) =====
+    private By addTaskModalTitle = By.xpath("//div[@id='_task_modal']//h4[normalize-space()='Add New Task']");
     private By subjectInput = By.cssSelector("#_task_modal #name");
     private By hourlyRateInput = By.cssSelector("#_task_modal #hourly_rate");
     private By startDateInput = By.cssSelector("#_task_modal #startdate");
     private By dueDateInput = By.cssSelector("#_task_modal #duedate");
     private By saveTaskButton = By.cssSelector("#_task_modal button[type='submit']");
+    // Related To trên form (select gốc bị selectpicker ẩn). Mở modal từ trang Project thì đã chọn sẵn project đó.
+    private By relatedToIdSelect = By.cssSelector("#_task_modal select[name='rel_id']");
+    // Textarea Description của task (TinyMCE khởi tạo khi click). Phải giới hạn trong #_task_modal:
+    // trang chi tiết Project có thêm 1 textarea id="description" khác (form Milestone) đứng trước.
+    private By descriptionTextarea = By.cssSelector("#_task_modal textarea#description");
+    private By descriptionEditorFrame = By.id("description_ifr");
 
     // ===== Modal chi tiết task (#task-modal) =====
     // Tiêu đề = tên task + nhãn trạng thái (<span class="label">), nên tên task là
     // text node đầu tiên của h4
     private By taskViewTitle = By.cssSelector("#task-modal h4.modal-title");
-    private By relatedLink = By.xpath("//div[@id='task-modal']//h4[starts-with(normalize-space(),'Related:')]/a");
+    // Nhãn trạng thái cạnh tên task trên tiêu đề modal (vd "Not Started", "In Progress")
+    private By taskViewStatusLabel = By.cssSelector("#task-modal h4.modal-title span.label");
+    // Dòng "Related: <a>#id - project - customer</a>" nằm trong khối task-single-related-wrapper
+    private By relatedLink = By.cssSelector("#task-modal .task-single-related-wrapper a");
     private By statusValue = By.cssSelector("#task-modal .task-info-status .trigger");
     private By priorityValue = By.cssSelector("#task-modal .task-info-priority .trigger");
     private By hourlyRateValue = By.cssSelector("#task-modal .task-info-hourly-rate span");
@@ -55,24 +66,32 @@ public class TasksPage extends BasePage {
     private String taskTagsInputId = "taskTags";
     private By descriptionValue = By.cssSelector("#task-modal #task_view_description");
 
-    // ===== Trang chi tiết Task: menu "More" ở góc phải (Pin / Edit / Copy / Delete
-    // Project...) =====
+    // ===== Modal chi tiết task: Timer =====
+    // Nút "Start Timer" gọi timer_action(this, <taskId>). Khi timer đang chạy, nút đổi thành "Stop Timer"
+    // (onclick="return false;", mở popover Note) nên selector theo onclick chỉ khớp nút Start.
+    private By startTimerButton = By.cssSelector("#task-modal a[onclick^='timer_action(']");
+    private By stopTimerButton = By.xpath("//div[@id='task-modal']//a[normalize-space()='Stop Timer']");
+    // Nút Save trong popover "Note" của Stop Timer: timer_action(this, <taskId>, <timerId>)
+    private By stopTimerSaveButton = By.cssSelector("div.popover button[onclick^='timer_action(']");
 
-    // đứng ngay sau nó
-    private By moreActionsButton = By.xpath("//a[@class='trigger manual-popover mright5']");
-    private By actionPopOver = By.xpath("//div[@class='popover-inner']");
+    // ===== Modal chi tiết task: Mark as complete =====
+    // Nút tick xanh "Mark as complete"; bấm xong web thay bằng nút "Unmark as complete" (id khác)
+    private By markCompleteButton = By.id("task-single-mark-complete-btn");
+    private By unmarkCompleteButton = By.id("task-single-unmark-complete-btn");
 
-    private By editTaskLink = By
-            .xpath("//div[@class='popover-content']//ul//li//a[@href='#'][normalize-space()='Edit']");
-    private By headerEditModel = By.id("myModalLabel");
+    // ===== Modal chi tiết Task: nút "..." mở popover Actions (Edit / Copy / Delete) =====
+    // Nút không có id; class có thể thêm bớt (vd text-muted) nên chỉ bám 2 class trigger + manual-popover
+    private By moreActionsButton = By.cssSelector("#task-modal a.trigger.manual-popover");
+    // Popover Bootstrap được gắn vào DOM khi mở (id tự sinh dạng popover123456 nên không dùng id)
+    private By actionPopOver = By.cssSelector("div.popover");
+    private By editTaskLink = By.cssSelector("div.popover a[onclick^='edit_task(']");
+    // Modal Edit dùng lại #_task_modal, tiêu đề h4#myModalLabel = "Edit Task <tên task>"
+    private By headerEditModel = By.cssSelector("#_task_modal #myModalLabel");
 
-    // Link xoá có class "_delete": web bật alert xác nhận (confirm) của trình duyệt
-    // trước khi xoá
-    private By deleteProjectLink = By
-            .xpath("//div[@class='popover-content']//a[@class='_delete task-delete'][normalize-space()='Delete']");
+    // Link xoá có class "_delete": web bật alert xác nhận (confirm) của trình duyệt trước khi xoá
+    private By deleteTaskLink = By.cssSelector("div.popover a.task-delete[href*='/admin/tasks/delete_task/']");
 
-    // id của DataTable danh sách Projects (trang có 2 element cùng id="projects",
-    // WebUI đã ghi rõ thẻ table)
+    // id của DataTable danh sách Tasks (trang có 2 element cùng id="tasks", WebUI đã ghi rõ thẻ table)
     private String tasksTableId = "tasks";
 
     // ===== Action: trang danh sách =====
@@ -81,13 +100,18 @@ public class TasksPage extends BasePage {
     public TasksPage openTasksPage() {
         WebUI.openURL(ConfigData.BASE_URL + tasksPageUrl);
         WebUI.waitForPageLoaded();
-        WebUI.waitForElementVisible(tasksSummaryHeader);
+        WebUI.waitForElementVisible(tasksTable);
         return this;
     }
 
-    @Step("Click New Task và chờ modal Add new task hiển thị")
+    @Step("Click New Task và chờ modal Add New Task hiển thị")
     public TasksPage clickNewTaskButton() {
         WebUI.clickElement(newTaskButton);
+        return waitForAddTaskModal();
+    }
+
+    @Step("Chờ modal Add New Task hiển thị")
+    public TasksPage waitForAddTaskModal() {
         WebUI.waitForElementVisible(addTaskModalTitle);
         WebUI.waitForElementVisible(subjectInput);
         return this;
@@ -96,7 +120,7 @@ public class TasksPage extends BasePage {
     @Step("Verify navigate to Tasks page")
     public TasksPage verifyNavigateToTasksPage() {
         WebUI.waitForPageLoaded();
-        WebUI.waitForElementVisible(taskSummaryHeader);
+        WebUI.waitForElementVisible(tasksTable);
         WebUI.waitForCurrentURLContains(tasksPageUrl);
         return this;
     }
@@ -164,8 +188,15 @@ public class TasksPage extends BasePage {
         return this;
     }
 
+    /**
+     * Click textarea Description TRONG modal task để khởi tạo TinyMCE (nếu chưa có), rồi nhập nội dung.
+     * Không để WebUI tự click theo id="description": trang chi tiết Project có textarea khác trùng id.
+     */
     @Step("Nhập Description: {0}")
     public TasksPage fillDescription(String description) {
+        if (WebUI.getWebElements(descriptionEditorFrame).isEmpty()) {
+            WebUI.clickElement(descriptionTextarea);
+        }
         WebUI.setTinyMceText("description", description);
         return this;
     }
@@ -218,10 +249,55 @@ public class TasksPage extends BasePage {
 
         WebUI.waitForPageLoaded();
         clickMoreActionButton();
-        WebUI.clickElement(deleteProjectLink);
+        WebUI.clickElement(deleteTaskLink);
         WebUI.acceptAlert();
         WebUI.waitForPageLoaded();
         return this;
+    }
+
+    /** Bấm Start Timer trên modal chi tiết task và chờ nút chuyển thành Stop Timer (timer đã chạy). */
+    @Step("Click Start Timer trên modal chi tiết task")
+    public TasksPage clickStartTimer() {
+        WebUI.clickElement(startTimerButton);
+        WebUI.waitForElementVisible(stopTimerButton);
+        return this;
+    }
+
+    /**
+     * Dừng timer nếu đang chạy: Stop Timer mở popover Note, bấm Save để lưu timesheet,
+     * rồi chờ nút trở lại Start Timer. Dùng để dọn dẹp, không để timer chạy mãi trên tài khoản dùng chung.
+     */
+    @Step("Dừng timer của task (nếu đang chạy)")
+    public TasksPage stopTimerIfRunning() {
+        if (isStopTimerDisplayed()) {
+            WebUI.clickElement(stopTimerButton);
+            WebUI.clickElement(stopTimerSaveButton);
+            WebUI.waitForElementVisible(startTimerButton);
+        }
+        return this;
+    }
+
+    /** Bấm Mark as complete và chờ nút đổi thành Unmark as complete (đã lưu trạng thái Complete). */
+    @Step("Click Mark as complete trên modal chi tiết task")
+    public TasksPage clickMarkAsComplete() {
+        WebUI.clickElement(markCompleteButton);
+        WebUI.waitForElementVisible(unmarkCompleteButton);
+        return this;
+    }
+
+    public boolean isStopTimerDisplayed() {
+        List<WebElement> buttons = WebUI.getWebElements(stopTimerButton);
+        return !buttons.isEmpty() && buttons.get(0).isDisplayed();
+    }
+
+    /**
+     * Từ modal chi tiết task, mở trang chi tiết Project mà task đang gắn (link Related).
+     * Mở theo href thay vì click: không phụ thuộc link mở tab mới hay không.
+     */
+    @Step("Mở trang chi tiết Project từ link Related của Task")
+    public ProjectsPage openRelatedProject() {
+        WebUI.openURL(getRelatedLinkOnView());
+        return new ProjectsPage().waitForProjectViewPage();
     }
 
     // Action search
@@ -229,6 +305,21 @@ public class TasksPage extends BasePage {
     public TasksPage searchTask(String keyword) {
         WebUI.searchDataTable(tasksTableId, keyword);
         return this;
+    }
+
+    // ===== Getter trạng thái form Add New Task =====
+
+    /**
+     * Ô Hourly Rate có đang hiển thị không. Mở modal từ trang Project thì ô bị ẩn (div.task-hours.hide):
+     * giá trị tính theo Billing Type của project, người dùng không nhập được.
+     */
+    public boolean isHourlyRateDisplayed() {
+        return WebUI.getWebElement(hourlyRateInput).isDisplayed();
+    }
+
+    /** Text option Related To đang chọn trên form, dạng "#{id} - {tên project} - {customer}". */
+    public String getSelectedRelatedOnForm() {
+        return WebUI.getSelectedOptionsText(relatedToIdSelect);
     }
 
     // ===== Getter data for test assert (modal chi tiết task) =====
@@ -255,13 +346,18 @@ public class TasksPage extends BasePage {
         return WebUI.getElementText(statusValue).trim();
     }
 
+    /** Nhãn trạng thái trên tiêu đề modal chi tiết task. */
+    public String getStatusLabelOnView() {
+        return WebUI.getElementText(taskViewStatusLabel).trim();
+    }
+
     public String getPriorityOnView() {
         return WebUI.getElementText(priorityValue).trim();
     }
 
     /** Giá trị số của Hourly Rate (trang hiển thị dạng "25.00"). */
     public BigDecimal getHourlyRateOnView() {
-        return new BigDecimal(WebUI.getElementText(hourlyRateValue).replaceAll("[^0-9.]", ""));
+        return DataHelper.parseAmount(WebUI.getElementText(hourlyRateValue));
     }
 
     public String getStartDateOnView() {

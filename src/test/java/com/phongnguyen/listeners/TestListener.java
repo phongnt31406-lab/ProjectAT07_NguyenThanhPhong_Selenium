@@ -1,110 +1,114 @@
 package com.phongnguyen.listeners;
 
+import java.io.File;
+
+import org.testng.IInvokedMethod;
 import org.testng.IInvokedMethodListener;
-import org.testng.ITestContext;
 import org.testng.ITestListener;
 import org.testng.ITestResult;
 
 import com.aventstack.extentreports.Status;
 import com.phongnguyen.frameworks.constants.ConfigData;
 import com.phongnguyen.frameworks.helpers.CaptureHelper;
-import com.phongnguyen.frameworks.helpers.PropertiesHelper;
-import com.phongnguyen.frameworks.reports.ExtentReportManager;
+import com.phongnguyen.frameworks.helpers.VideoRecorder;
+import com.phongnguyen.frameworks.reports.AllureManager;
 import com.phongnguyen.frameworks.reports.ExtentTestManager;
 import com.phongnguyen.frameworks.utils.LogUtils;
 
+/**
+ * Gom bằng chứng của từng test vào report (Allure + Extent) và ra đĩa (screenshot, video, log riêng).
+ * Mọi thao tác đều theo luồng hiện tại (ThreadLocal driver / ExtentTest / Allure context) nên chạy song song an toàn.
+ * <p>
+ * Ảnh / video / log được đính kèm ở afterInvocation chứ không ở onTestFailure: từ TestNG 7.9+,
+ * AllureTestNg.onTestFailure chạy TRƯỚC listener của project và đã đóng test case, đính kèm sau đó sẽ bị mất.
+ */
 public class TestListener implements ITestListener, IInvokedMethodListener {
 
-    // @Override
-    // public void afterInvocation(IInvokedMethod method, ITestResult result) {
-    // //Allure Report: chụp ở đây vì từ TestNG 7.9+ AllureTestNg.onTestFailure chạy
-    // trước và đã đóng test case
-    // if (method.isTestMethod() && result.getStatus() == ITestResult.FAILURE) {
-    // AllureManager.saveScreenshotPNG();
-    // }
-    // }
-
     public String getTestName(ITestResult result) {
-        return result.getTestName() != null ? result.getTestName()
-                : result.getMethod().getConstructorOrMethod().getName();
-    }
-
-    public String getTestDescription(ITestResult result) {
-        return result.getMethod().getDescription() != null ? result.getMethod().getDescription() : getTestName(result);
-    }
-
-    @Override
-    public void onStart(ITestContext result) {
-        LogUtils.info("⏰ Bắt đầu chạy test lúc: " + result.getStartDate());
-        PropertiesHelper.loadAllFiles();
-    }
-
-    @Override
-    public void onFinish(ITestContext result) {
-        LogUtils.info("⏰ Kết thúc bộ test lúc: " + result.getEndDate());
-
-        // Kết thúc và thực thi Extents Report
-        ExtentReportManager.getExtentReports().flush();
+        String description = result.getMethod().getDescription();
+        return description != null && !description.isEmpty() ? description : result.getMethod().getMethodName();
     }
 
     @Override
     public void onTestStart(ITestResult result) {
-        LogUtils.info("\uD83D\uDE80 Bắt đầu chạy test case: " + result.getName());
+        LogUtils.info("🚀 Bắt đầu test case: " + result.getMethod().getQualifiedName());
+        ExtentTestManager.saveToReport(getTestName(result), result.getMethod().getQualifiedName());
+        ExtentTestManager.assignCategory(result.getMethod().getGroups());
+    }
 
-        if (ConfigData.VIDEO_RECORD_ACTIVE.equalsIgnoreCase("true")) {
-            CaptureHelper.startRecord(result.getName());
+    /**
+     * Listener KHÔNG được ném exception ra ngoài: TestNG sẽ coi như lỗi hệ thống và huỷ luôn các lần chạy khác
+     * của DataProvider. Thu bằng chứng thất bại (vd trình duyệt đã bị đóng) chỉ ghi log cảnh báo.
+     */
+    @Override
+    public void afterInvocation(IInvokedMethod method, ITestResult result) {
+        try {
+            if (method.isTestMethod()) {
+                attachEvidence(result);
+            } else if (method.isConfigurationMethod() && result.getStatus() == ITestResult.FAILURE) {
+                // Precondition (vd login ở @BeforeMethod) fail: test bị SKIP, vẫn cần ảnh để biết vì sao
+                AllureManager.attachScreenshot(AllureManager.SCREENSHOT_FAILED);
+                CaptureHelper.captureScreenshot(result.getMethod().getMethodName());
+            }
+        } catch (Exception e) {
+            LogUtils.warn("Không thu được đủ bằng chứng cho " + result.getMethod().getMethodName() + ": " + e);
+        }
+    }
+
+    private void attachEvidence(ITestResult result) {
+        boolean passed = result.getStatus() == ITestResult.SUCCESS;
+        String name = result.getMethod().getMethodName();
+
+        // 1. Ảnh trạng thái cuối cùng: đính kèm Allure cho MỌI test (cả PASS), lưu đĩa theo cấu hình
+        AllureManager.attachScreenshot(passed ? AllureManager.SCREENSHOT_PASSED : AllureManager.SCREENSHOT_FAILED);
+        boolean saveToDisk = passed ? Boolean.parseBoolean(ConfigData.SCREENSHOT_PASSED_STEP)
+                : Boolean.parseBoolean(ConfigData.SCREENSHOT_FAILED_STEP);
+        if (saveToDisk) {
+            CaptureHelper.captureScreenshot(name);
+        }
+        if (!passed) {
+            ExtentTestManager.addScreenshot(Status.FAIL, "Màn hình tại thời điểm fail");
         }
 
-        // Bắt đầu ghi 1 TCs mới vào Extent Report
-        ExtentTestManager.saveToReport(getTestName(result), getTestDescription(result));
+        // 2. Video: dừng quay; test FAIL thì đính kèm Allure, test PASS thì xoá nếu không cấu hình giữ lại
+        File video = VideoRecorder.stop();
+        if (video != null) {
+            if (!passed) {
+                AllureManager.attachVideo("video_cua_test", video);
+                ExtentTestManager.logMessage(Status.INFO, "🎥 Video: " + video.getPath());
+            } else if (!Boolean.parseBoolean(ConfigData.VIDEO_KEEP_PASSED)) {
+                video.delete();
+            }
+        }
+
+        // 3. Log riêng của test (chỉ log của luồng này, không lẫn luồng khác)
+        AllureManager.attachLogFile("log_cua_test", LogUtils.getCurrentTestLogFile());
     }
 
     @Override
     public void onTestSuccess(ITestResult result) {
-        LogUtils.info("✅ Test case " + result.getName() + " is passed.");
-
-        // Extent Report
-        ExtentTestManager.logMessage(Status.PASS, "✅ Test case " + result.getName() + " is passed.");
-
-        if (ConfigData.SCREENSHOT_PASSED_STEP.equalsIgnoreCase("true")) {
-            CaptureHelper.captureScreenshot(result.getName());
-        }
-
-        if (ConfigData.VIDEO_RECORD_ACTIVE.equalsIgnoreCase("true")) {
-            CaptureHelper.stopRecord();
-        }
+        LogUtils.info("✅ PASSED: " + result.getMethod().getQualifiedName());
+        ExtentTestManager.logMessage(Status.PASS, "✅ Test case PASSED");
+        ExtentTestManager.unload();
     }
 
     @Override
     public void onTestFailure(ITestResult result) {
-        LogUtils.error("❌ Test case " + result.getName() + " is failed.");
-        LogUtils.error("==> Nguồn gốc Fail: " + result.getThrowable());
-
-        // Extent Report
-        ExtentTestManager.addScreenshot(result.getName());
-        ExtentTestManager.logMessage(Status.FAIL, result.getThrowable().toString());
-        ExtentTestManager.logMessage(Status.FAIL, "❌ Test case " + result.getName() + " is failed.");
-
-        // Screenshot + Ghi Logs
-        if (ConfigData.SCREENSHOT_FAILED_STEP.equalsIgnoreCase("true")) {
-            CaptureHelper.captureScreenshot(result.getName());
-        }
-
-        if (ConfigData.VIDEO_RECORD_ACTIVE.equalsIgnoreCase("true")) {
-            CaptureHelper.stopRecord();
-        }
+        LogUtils.error("❌ FAILED: " + result.getMethod().getQualifiedName());
+        LogUtils.error("==> Nguyên nhân: " + result.getThrowable());
+        ExtentTestManager.logMessage(Status.FAIL, String.valueOf(result.getThrowable()));
+        ExtentTestManager.logMessage(Status.FAIL, "❌ Test case FAILED");
+        ExtentTestManager.unload();
     }
 
     @Override
     public void onTestSkipped(ITestResult result) {
-        LogUtils.warn("\uD83D\uDFE1 Test case " + result.getName() + " is skipped.");
-
-        // Extent Report
-        ExtentTestManager.logMessage(Status.SKIP, "\uD83D\uDFE1 Test case " + result.getName() + " is skipped.");
-        ExtentTestManager.logMessage(Status.SKIP, result.getThrowable().toString());
-
-        if (ConfigData.VIDEO_RECORD_ACTIVE.equalsIgnoreCase("true")) {
-            CaptureHelper.stopRecord();
+        LogUtils.warn("🟡 SKIPPED: " + result.getMethod().getQualifiedName() + " | " + result.getThrowable());
+        // Skip do precondition fail thì onTestStart không được gọi: tạo test trong Extent để vẫn thấy trong report
+        if (ExtentTestManager.getTest() == null) {
+            ExtentTestManager.saveToReport(getTestName(result), result.getMethod().getQualifiedName());
         }
+        ExtentTestManager.logMessage(Status.SKIP, "🟡 Test case SKIPPED: " + result.getThrowable());
+        ExtentTestManager.unload();
     }
 }
